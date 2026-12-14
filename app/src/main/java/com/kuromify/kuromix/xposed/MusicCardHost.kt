@@ -366,6 +366,10 @@ object MusicCardHost {
             // Tap once: song info + buttons + volume fade in. Tap again: they fade out.
             var panel by remember { androidx.compose.runtime.mutableStateOf(false) }
             val holdMode by Settings.holdForControls.flow.collectAsState()
+            // hold mode: a bar fades in and fills while the finger is down
+            val holdScope = androidx.compose.runtime.rememberCoroutineScope()
+            val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+            var holding by remember { androidx.compose.runtime.mutableStateOf(false) }
             Box(
                 Modifier
                     .fillMaxSize()
@@ -378,7 +382,19 @@ object MusicCardHost {
                                 if (waitForUpOrCancellation() != null) panel = !panel
                             } else {
                                 // hold mode: only a press held for HOLD_TO_SHOW_MS opens the panel
+                                holding = true
+                                val fill = holdScope.launch {
+                                    holdProgress.snapTo(0f)
+                                    holdProgress.animateTo(
+                                        1f,
+                                        androidx.compose.animation.core.tween(
+                                            HOLD_TO_SHOW_MS.toInt(), easing = androidx.compose.animation.core.LinearEasing,
+                                        ),
+                                    )
+                                }
                                 val released = withTimeoutOrNull(HOLD_TO_SHOW_MS) { waitForUpOrCancellation() ?: Unit }
+                                fill.cancel()
+                                holding = false
                                 if (released == null) {
                                     self.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                                     panel = true
@@ -406,6 +422,14 @@ object MusicCardHost {
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     PlayerPanel(self.context, track, playback.playing, inset)
+                }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = holding,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300)),
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(start = inset, bottom = 26.dp),
+                ) {
+                    HoldBar(holdProgress.value)
                 }
             }
         }
@@ -490,6 +514,24 @@ object MusicCardHost {
                     am?.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, kotlin.math.round(it * maxVol).toInt(), 0)
                 }
             }
+        }
+    }
+
+    /** Fills up while the card is held (hold-to-show mode). */
+    @androidx.compose.runtime.Composable
+    private fun HoldBar(progress: Float) {
+        val white = androidx.compose.ui.graphics.Color.White
+        Box(
+            Modifier
+                .size(width = 140.dp, height = 6.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                .background(white.copy(alpha = 0.25f)),
+        ) {
+            Box(
+                Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(6.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .background(white),
+            )
         }
     }
 

@@ -1,5 +1,7 @@
 package com.kuromify.kuromix.ui
 
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +75,8 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val host by CardBridge.hostConnected.collectAsState()
     val online by Settings.onlineLyrics.flow.collectAsState()
     val providers by Settings.lyricProviders.flow.collectAsState()
+    val providerOrder by Settings.lyricProviderOrder.flow.collectAsState()
+    val bestSyncFirst by Settings.bestSyncFirst.flow.collectAsState()
     val ticker by Settings.tickerLyrics.flow.collectAsState()
     val translation by Settings.showTranslation.flow.collectAsState()
     val autoTranslate by Settings.autoTranslate.flow.collectAsState()
@@ -244,13 +248,46 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             onCheckedChange = { Settings.onlineLyrics.value = it }
                         )
                         if (online) {
-                            LyricProvider.entries.forEach { p ->
+                            SwitchPreference(
+                                title = "Best sync first",
+                                summary = if (bestSyncFirst) "Word (syllable) sync, then line sync, then plain lyrics; the order below breaks ties"
+                                else "The first provider below with synced lyrics wins; plain lyrics last",
+                                checked = bestSyncFirst,
+                                onCheckedChange = { Settings.bestSyncFirst.value = it }
+                            )
+                            val ordered = LyricProvider.ordered(providerOrder)
+                            fun move(i: Int, by: Int) {
+                                val l = ordered.toMutableList()
+                                val j = i + by
+                                if (j !in l.indices) return
+                                l[i] = l[j].also { l[j] = l[i] }
+                                Settings.lyricProviderOrder.value = l.joinToString(",") { it.name }
+                            }
+                            ordered.forEachIndexed { i, p ->
                                 CheckboxPreference(
-                                    title = p.label,
+                                    title = "${i + 1}. ${p.label}",
                                     summary = "${p.summary} · ${p.host}",
                                     checked = p.name in providers,
                                     onCheckedChange = { on ->
                                         Settings.lyricProviders.value = if (on) providers + p.name else providers - p.name
+                                    },
+                                    endActions = {
+                                        IconButton(onClick = { move(i, -1) }, enabled = i > 0) {
+                                            Icon(
+                                                imageVector = androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp,
+                                                contentDescription = "Move up",
+                                                tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                    .copy(alpha = if (i > 0) 1f else 0.3f),
+                                            )
+                                        }
+                                        IconButton(onClick = { move(i, 1) }, enabled = i < ordered.lastIndex) {
+                                            Icon(
+                                                imageVector = androidx.compose.material.icons.Icons.Filled.KeyboardArrowDown,
+                                                contentDescription = "Move down",
+                                                tint = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                                    .copy(alpha = if (i < ordered.lastIndex) 1f else 0.3f),
+                                            )
+                                        }
                                     }
                                 )
                             }

@@ -15,5 +15,12 @@ enum class LyricProvider(val label: String, val summary: String, val host: Strin
 
     companion object {
         val defaults: Set<String> = entries.filter { it.defaultOn }.map { it.name }.toSet()
+        val defaultOrder: String = entries.joinToString(",") { it.name }
+
+        /** All providers in the user's order (unknown names dropped, new providers appended). */
+        fun ordered(order: String): List<LyricProvider> {
+            val listed = order.split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.trim() } }.distinct()
+            return listed + entries.filterNot { it in listed }
+        }
     }
 }

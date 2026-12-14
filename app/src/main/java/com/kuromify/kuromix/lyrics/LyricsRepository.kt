@@ -46,7 +46,9 @@ object LyricsRepository {
             if (!Settings.onlineLyrics.value || track.title.isBlank()) return@withContext null
             // All ticked providers are asked at once. Word sync beats line sync beats plain text;
             // within a kind, the order of LyricProvider decides.
-            val chosen = LyricProvider.entries.filter { it.name in Settings.lyricProviders.value }
+            val chosen = LyricProvider.ordered(Settings.lyricProviderOrder.value)
+                .filter { it.name in Settings.lyricProviders.value }
+            val bestSyncFirst = Settings.bestSyncFirst.value
             if (chosen.isEmpty()) return@withContext null
             data class Hit(val provider: LyricProvider, val text: String, val lyrics: Lyrics)
             var allAnswered = true
@@ -65,7 +67,8 @@ object LyricsRepository {
                     val parsed = runCatching { LyricsParser.parse(text) }.getOrNull() ?: continue
                     if (parsed.lines.isEmpty()) continue
                     val hit = Hit(p, text, parsed)
-                    if (parsed.wordSynced) {
+                    // word sync always wins outright; with "best sync first" off, so does line sync
+                    if (parsed.wordSynced || (!bestSyncFirst && parsed.synced)) {
                         jobs.forEach { it.second.cancel() }
                         return@coroutineScope hit
                     }

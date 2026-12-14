@@ -199,37 +199,3 @@ fun AppleLyrics(
 }
 
 /** Slowly turning, heavily blurred copies of the cover, like Apple Music's lyric screen. */
-@Composable
-fun FlowingArtBackground(art: Bitmap?, colors: Pair<Color, Color>, modifier: Modifier = Modifier) {
-    Box(modifier.background(Brush.linearGradient(listOf(colors.second, colors.first)))) {
-        if (art != null) {
-            // Shrinking the cover to a few pixels is already a cheap blur.
-            val tiny = remember(art) { art.scale(24, 24).asImageBitmap() }
-            val t = rememberInfiniteTransition(label = "flow")
-            val rot by t.animateFloat(0f, 360f, infiniteRepeatable(tween(48_000, easing = LinearEasing)), label = "rot")
-            val blur = if (Build.VERSION.SDK_INT >= 31) Modifier.blur(24.dp) else Modifier
-            Image(
-                tiny, null,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.High,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { scaleX = 2.2f; scaleY = 2.2f; rotationZ = rot }
-                    .then(blur),
-            )
-            Image(
-                tiny, null,
-                contentScale = ContentScale.Crop,
-                filterQuality = FilterQuality.High,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = 1.6f; scaleY = 1.6f; rotationZ = -rot * 1.3f
-                        translationX = size.width * 0.25f; alpha = 0.65f
-                    }
-                    .then(blur),
-            )
-        }
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))
-    }
-}

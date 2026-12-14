@@ -16,7 +16,9 @@
 - **Rear music card fully replaced:** tap the lyrics once to fade in the album art, title, artist, back / play-pause / skip (sent as media keys) and a volume bar; tap again to fade them out. The stock player stays hidden even when the rear screen dims (it used to show its art and title through the lyrics). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
 - **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
 - **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
-- **Hold to show controls** option for the rear card, so a stray touch does nothing.
+- **Hold to show controls** option for the rear card, so a stray touch does nothing; a bar fades in and fills while you hold.
+- **Provider priority:** reorder providers with up / down arrows, and choose "Best sync first" (word sync, then line sync, then plain lyrics from any provider) or strict list order.
+- **Apple Music style background** remade as a slowly drifting colour gradient from the cover (the rotating cover image left a spinning edge on the left).
 - **Black background when dim** option: the rear card fades to black in dim / AOD and fades back on wake.
 - **Video titles cleaned for lyric search** ("Song (Music Video) | Artist feat. X" → "Song"), with a looser length match for music videos. Earlier "not found" results are retried.
 - **Music apps** list for Rear Lyrics: limit lyrics to chosen players (default: all).

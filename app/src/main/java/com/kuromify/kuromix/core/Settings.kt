@@ -81,6 +81,13 @@ object Settings {
     val lyricsApps = strSet("lyrics_apps", emptySet())
     /** Online lyric providers that are ticked ([com.kuromify.kuromix.lyrics.LyricProvider] names). */
     val lyricProviders = strSet("lyric_providers", com.kuromify.kuromix.lyrics.LyricProvider.defaults)
+    /** Provider priority, comma-separated names, first = most preferred. */
+    val lyricProviderOrder = str("lyric_provider_order", com.kuromify.kuromix.lyrics.LyricProvider.defaultOrder)
+    /**
+     * On: word (syllable) sync from any provider beats line sync, which beats plain text; the order
+     * breaks ties. Off: the first provider in the order with synced lyrics wins.
+     */
+    val bestSyncFirst = bool("best_sync_first", true)
     /** Rear music card: fade the background to black while the rear screen is dim / in AOD. */
     val blackWhenDim = bool("black_when_dim", false)
 
