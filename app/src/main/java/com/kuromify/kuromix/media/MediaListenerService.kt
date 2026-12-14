@@ -137,14 +137,6 @@ class MediaListenerService : NotificationListenerService() {
     private fun runCommand(cmd: String) {
         val c = controller ?: return
         when (cmd) {
-            "restart" -> {
-                c.transportControls.seekTo(0)
-                // Some players (BitChord) ignore seeks from other apps; their "previous" restarts
-                // the song once it is a few seconds in, so fall back to that.
-                main.postDelayed({
-                    if ((c.playbackState?.position ?: 0L) > 2500) mediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-                }, 500)
-            }
             // a real "previous song", not "restart this one", when the player offers it
             "previous" -> notificationAction(c.packageName, Regex("(?i)previous (item|track|song)"))?.let { runCatching { it.send() } }
                 ?: mediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)

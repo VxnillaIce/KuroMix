@@ -73,8 +73,6 @@ object Settings {
     val showRomanization = bool("show_romanization", false)
     /** Rear card: hold (instead of tap) to show the player controls. */
     val holdForControls = bool("hold_for_controls", false)
-    /** Rear card player panel: a "play this song from the start" button. */
-    val restartButton = bool("restart_button", true)
     /** Rear card player panel: the player's favourite / like button, when it has one. */
     val favoriteButton = bool("favorite_button", false)
     val hideAfterPauseSec = int("hide_after_pause", 8)

@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Replay
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -166,7 +165,7 @@ object MusicCardHost {
         hello()
     }
 
-    /** Asks KuroMix (which holds the media session) to restart the song or press favourite. */
+    /** Asks KuroMix (which holds the media session) for "previous" or "favorite". */
     private fun command(ctx: Context, cmd: String) {
         val i = Intent(CardBridge.ACTION_COMMAND).setPackage(CardBridge.SELF).putExtra("cmd", cmd)
         val target = app ?: ctx
@@ -210,7 +209,6 @@ object MusicCardHost {
         Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
         Settings.showRomanization.setLocal(i.getBooleanExtra("romanization", false))
         Settings.holdForControls.setLocal(i.getBooleanExtra("holdForControls", false))
-        Settings.restartButton.setLocal(i.getBooleanExtra("restartButton", true))
         Settings.favoriteButton.setLocal(i.getBooleanExtra("favoriteButton", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
@@ -511,8 +509,7 @@ object MusicCardHost {
                     )
                 }
             }
-            // [restart] back / play-pause / skip [favourite]
-            val showRestart by Settings.restartButton.flow.collectAsState()
+            // back / play-pause / skip [favourite]
             val showFav by Settings.favoriteButton.flow.collectAsState()
             val fav by NowPlaying.favorite.collectAsState()
             // players don't say whether the song is already a favourite: flash the heart on a tap
@@ -523,7 +520,6 @@ object MusicCardHost {
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                if (showRestart) ControlButton(Icons.Filled.Replay, "Play from the start", 26.dp) { command(ctx, "restart") }
                 ControlButton(Icons.Filled.SkipPrevious, "Previous song", 30.dp) { command(ctx, "previous") }
                 ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 38.dp) {
                     key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)

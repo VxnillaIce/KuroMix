@@ -83,7 +83,6 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val translateTo by Settings.translateTo.flow.collectAsState()
     val romanization by Settings.showRomanization.flow.collectAsState()
     val holdControls by Settings.holdForControls.flow.collectAsState()
-    val restartBtn by Settings.restartButton.flow.collectAsState()
     val favoriteBtn by Settings.favoriteButton.flow.collectAsState()
     val folder by Settings.lyricsFolder.flow.collectAsState()
     val offset by Settings.lyricOffsetMs.flow.collectAsState()
@@ -350,12 +349,6 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             summary = "Latin letters under Korean, Japanese, Chinese, Cyrillic… lines (Google Translate)",
                             checked = romanization,
                             onCheckedChange = { Settings.showRomanization.value = it }
-                        )
-                        SwitchPreference(
-                            title = "Play-from-start button",
-                            summary = "In the rear card's controls: restart the current song (back still goes to the previous one)",
-                            checked = restartBtn,
-                            onCheckedChange = { Settings.restartButton.value = it }
                         )
                         SwitchPreference(
                             title = "Favourite button",

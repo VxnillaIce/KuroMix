@@ -34,7 +34,7 @@ object CardBridge {
     const val ACTION_PING = "com.kuromify.kuromix.action.CARD_PING"
     /** Sent by the hook (host → KuroMix) when it starts, or in answer to a ping. */
     const val ACTION_HELLO = "com.kuromify.kuromix.action.CARD_HELLO"
-    /** Rear card -> KuroMix: "restart" or "favorite". */
+    /** Rear card -> KuroMix: "previous" or "favorite". */
     const val ACTION_COMMAND = "com.kuromify.kuromix.action.CARD_COMMAND"
 
     /** True once the hook inside the rear-screen app has said hello. */
@@ -62,7 +62,7 @@ object CardBridge {
                 val from = if (android.os.Build.VERSION.SDK_INT >= 34) sentFromPackage else HOST
                 if (from != HOST) return
                 val cmd = i.getStringExtra("cmd") ?: return
-                if (cmd == "restart" || cmd == "favorite" || cmd == "previous") NowPlaying.commandHandler?.invoke(cmd)
+                if (cmd == "favorite" || cmd == "previous") NowPlaying.commandHandler?.invoke(cmd)
             }
         }, IntentFilter(ACTION_COMMAND), Context.RECEIVER_EXPORTED)
 
@@ -73,7 +73,7 @@ object CardBridge {
                 combine(
                     Settings.rearLyricsEnabled.flow, Settings.lyricsInCard.flow, Settings.blackWhenDim.flow,
                     Settings.showRomanization.flow, Settings.holdForControls.flow,
-                    Settings.restartButton.flow, Settings.favoriteButton.flow,
+                    Settings.favoriteButton.flow,
                 ) { a -> a.toList() },
                 combine(Settings.lyricStyle.flow, Settings.showTranslation.flow, Settings.lyricOffsetMs.flow) { a, b, c -> Triple(a, b, c) },
                 NowPlaying.ticker,
@@ -106,7 +106,6 @@ object CardBridge {
             putExtra("blackWhenDim", Settings.blackWhenDim.value)
             putExtra("romanization", Settings.showRomanization.value)
             putExtra("holdForControls", Settings.holdForControls.value)
-            putExtra("restartButton", Settings.restartButton.value)
             putExtra("favoriteButton", Settings.favoriteButton.value)
             putExtra("pkg", t?.packageName); putExtra("title", t?.title); putExtra("artist", t?.artist)
             putExtra("album", t?.album); putExtra("duration", t?.durationMs ?: 0L)

@@ -16,7 +16,7 @@
 - **Rear music card fully replaced:** tap the lyrics once to fade in the album art, title, artist, back / play-pause / skip (sent as media keys) and a volume bar; tap again to fade them out. The stock player stays hidden even when the rear screen dims (it used to show its art and title through the lyrics). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
 - **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
 - **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
-- **Play-from-start button** in the rear card's controls (seeks to 0:00, or uses the player's restart-on-previous when it ignores seeks). **Previous** now goes to the previous song even mid-song when the player's notification offers "previous item".
+- **Previous** in the rear card's controls goes to the previous song even mid-song when the player's notification offers "previous item".
 - **Favourite button** (optional, off by default) using the player's own favourite action; BitChord only accepts that from the lock screen.
 - **Hold to show controls** option for the rear card, so a stray touch does nothing; a bar fades in and fills while you hold.
 - **Provider priority:** reorder providers with up / down arrows, and choose "Best sync first" (word sync, then line sync, then plain lyrics from any provider) or strict list order.

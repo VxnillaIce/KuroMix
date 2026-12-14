@@ -37,7 +37,7 @@ object NowPlaying {
     val listenerConnected = MutableStateFlow(false)
     /** The player's own favourite / like action, if it has one. */
     val favorite = MutableStateFlow<FavoriteAction?>(null)
-    /** Set by the media listener: runs "restart" or "favorite" on the current player. */
+    /** Set by the media listener: runs "previous" or "favorite" on the current player. */
     @Volatile
     var commandHandler: ((String) -> Unit)? = null
 }
