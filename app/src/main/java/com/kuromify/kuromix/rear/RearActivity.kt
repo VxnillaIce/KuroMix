@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -46,6 +48,11 @@ class RearActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         setContent { RearScreen() }
+        // Close as soon as there is nothing to show, even while hidden behind the rear launcher
+        // (Compose effects don't run then, so this can't live in RearScreen).
+        lifecycleScope.launch {
+            RearController.mode.collect { if (it == RearMode.NONE) finish() }
+        }
     }
 
     override fun onStart() {
@@ -77,7 +84,7 @@ class RearActivity : ComponentActivity() {
         val style = runCatching { LyricStyle.valueOf(styleName) }.getOrDefault(LyricStyle.KARAOKE)
 
         LaunchedEffect(mode, keepAwake, maxBright) {
-            if (mode == RearMode.NONE) finish() else applyWindow(mode, keepAwake, maxBright)
+            if (mode != RearMode.NONE) applyWindow(mode, keepAwake, maxBright)
         }
 
         val noRipple = remember { MutableInteractionSource() }

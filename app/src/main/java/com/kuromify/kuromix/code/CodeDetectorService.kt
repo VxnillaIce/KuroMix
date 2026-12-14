@@ -16,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
@@ -27,6 +28,7 @@ class CodeDetectorService : AccessibilityService() {
     private companion object {
         /** Scans in a row without the code before the rear screen closes it (a refreshing code can blank out once). */
         const val GONE_AFTER = 2
+        const val CAPTURE_TIMEOUT_MS = 1500L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -92,7 +94,9 @@ class CodeDetectorService : AccessibilityService() {
         try {
             while (scope.isActive) {
                 val started = SystemClock.elapsedRealtime()
-                val shot = capture()
+                // On some screens (HyperOS's home screen) the screenshot never answers, and the
+                // launcher doesn't report itself either: a timeout counts as "code not visible".
+                val shot = withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { capture() }
                 if (shot == null) {
                     // no screenshot (screen off, app closing...): the code isn't visible either
                     if (++misses >= GONE_AFTER) CodeState.onGone()
