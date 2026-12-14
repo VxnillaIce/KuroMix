@@ -70,6 +70,7 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val inCard by Settings.lyricsInCard.flow.collectAsState()
     val host by CardBridge.hostConnected.collectAsState()
     val online by Settings.onlineLyrics.flow.collectAsState()
+    val netease by Settings.neteaseLyrics.flow.collectAsState()
     val ticker by Settings.tickerLyrics.flow.collectAsState()
     val translation by Settings.showTranslation.flow.collectAsState()
     val folder by Settings.lyricsFolder.flow.collectAsState()
@@ -235,6 +236,12 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             summary = "Sends song title, artist, album and length to lrclib.net",
                             checked = online,
                             onCheckedChange = { Settings.onlineLyrics.value = it }
+                        )
+                        SwitchPreference(
+                            title = "Search NetEase Cloud Music",
+                            summary = "When LRCLIB has nothing synced. Sends song title and artist to music.163.com",
+                            checked = netease,
+                            onCheckedChange = { Settings.neteaseLyrics.value = it }
                         )
                         SwitchPreference(
                             title = "Status-bar lyrics",

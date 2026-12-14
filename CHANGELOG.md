@@ -13,7 +13,8 @@
   - Clears `FLAG_SECURE` in scoped wallet / bank apps; share-to-rear for images.
 - **AOD guard:** the rear launcher no longer covers the lyrics / code screen when the rear display goes to AOD or turns off.
 - `kuromix://` automation links.
-- **Player controls in the rear music card:** tap the lyrics for back / play-pause / skip (sent as media keys); the stock player no longer reappears while there are lyrics.
+- **Rear music card fully replaced:** back / play-pause / skip sit in a bottom bar (sent as media keys). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
+- **NetEase Cloud Music** as a second lyric source when LRCLIB has nothing synced (can be turned off in Sources).
 - **Black background when dim** option: the rear card fades to black in dim / AOD and fades back on wake.
 - **Video titles cleaned for lyric search** ("Song (Music Video) | Artist feat. X" → "Song"), with a looser length match for music videos. Earlier "not found" results are retried.
 - **Music apps** list for Rear Lyrics: limit lyrics to chosen players (default: all).

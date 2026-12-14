@@ -70,8 +70,14 @@ fun LiveLyricsStage(
     contentInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** 0..1: black drawn over the background (dim / AOD), animated by the caller. */
     blackout: Float = 0f,
+    /** Space kept clear at the bottom (the rear card's player bar). */
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
-    val track by NowPlaying.track.collectAsState()
+    val current by NowPlaying.track.collectAsState()
+    // In the rear card, keep the last song while a skip briefly clears the session.
+    val last = remember { arrayOfNulls<com.kuromify.kuromix.media.Track>(1) }
+    if (current != null) last[0] = current
+    val track = current ?: if (embedded) last[0] else null
     val ls by LyricsController.state.collectAsState()
     val ticker by NowPlaying.ticker.collectAsState()
     val tickerOn by Settings.tickerLyrics.flow.collectAsState()
@@ -88,7 +94,7 @@ fun LiveLyricsStage(
         loading = ls.loading,
         showTranslation = showTr,
     )
-    LyricsStage(style, data, position, modifier, scale, embedded, contentInset, blackout)
+    LyricsStage(style, data, position, modifier, scale, embedded, contentInset, blackout, bottomInset)
 }
 
 /** The preview in the settings screen: real lyrics if something is playing, else a demo. */
@@ -118,6 +124,7 @@ fun LyricsStage(
     embedded: Boolean = false,
     contentInset: androidx.compose.ui.unit.Dp = 0.dp,
     blackout: Float = 0f,
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val colors = rememberArtColors(data.art)
     Box(modifier.fillMaxSize()) {
@@ -130,7 +137,7 @@ fun LyricsStage(
             LyricStyle.APPLE -> FlowingArtBackground(data.art, colors, Modifier.fillMaxSize())
         }
         if (blackout > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blackout.coerceIn(0f, 1f))))
-        Column(Modifier.fillMaxSize().padding(start = contentInset)) {
+        Column(Modifier.fillMaxSize().padding(start = contentInset, bottom = bottomInset)) {
             if (style == LyricStyle.KARAOKE && !embedded) Header(data, scale)
             val content = Modifier.weight(1f).fillMaxWidth()
             val lyrics = data.lyrics
@@ -141,7 +148,7 @@ fun LyricsStage(
                 }
                 lyrics != null -> PlainLyrics(lyrics, position, data.durationMs, content, scale, style)
                 data.ticker != null -> TickerLyrics(data.ticker, content, scale, style)
-                else -> NoLyrics(data, content, scale)
+                else -> NoLyrics(data, content, scale, style)
             }
         }
     }
@@ -208,17 +215,43 @@ private fun TickerLyrics(text: String, modifier: Modifier, scale: Float, style: 
     }
 }
 
+/** No lyrics (yet): album art, title and artist, laid out for the style. */
 @Composable
-private fun NoLyrics(data: StageData, modifier: Modifier, scale: Float) {
-    Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(data.title, color = Color.White, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            if (data.artist.isNotEmpty()) Text(data.artist, color = Color.White.copy(alpha = 0.7f), fontSize = (15 * scale).sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.size(10.dp))
-            Text(
-                if (data.loading) "Looking for lyrics…" else "No lyrics found",
-                color = Color.White.copy(alpha = 0.5f), fontSize = (13 * scale).sp,
-            )
+private fun NoLyrics(data: StageData, modifier: Modifier, scale: Float, style: LyricStyle) {
+    val art = data.art?.let { remember(it) { it.asImageBitmap() } }
+    val status = if (data.loading) "Looking for lyrics…" else "No lyrics found"
+    if (style == LyricStyle.APPLE) {
+        Box(modifier.padding(horizontal = 22.dp), contentAlignment = Alignment.CenterStart) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                art?.let {
+                    Image(
+                        it, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size((110 * scale).dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                    Spacer(Modifier.width(18.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(data.title, color = Color.White, fontSize = (24 * scale).sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (data.artist.isNotEmpty()) Text(data.artist, color = Color.White.copy(alpha = 0.7f), fontSize = (16 * scale).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.size(6.dp))
+                    Text(status, color = Color.White.copy(alpha = 0.45f), fontSize = (12 * scale).sp)
+                }
+            }
+        }
+    } else {
+        Box(modifier.padding(horizontal = 20.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                art?.let {
+                    Image(
+                        it, null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size((84 * scale).dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(data.title, color = Color.White, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (data.artist.isNotEmpty()) Text(data.artist, color = Color.White.copy(alpha = 0.7f), fontSize = (15 * scale).sp, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(status, color = Color.White.copy(alpha = 0.45f), fontSize = (12 * scale).sp)
+            }
         }
     }
 }

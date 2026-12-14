@@ -27,7 +27,7 @@ object LyricsRepository {
     private const val TAG = "RomiLyrics"
     private const val MISS_TTL_MS = 24L * 3600 * 1000
     /** Bump when the online lookup gets better, so earlier "not found" results are retried. */
-    private const val LOOKUP_VERSION = 2
+    private const val LOOKUP_VERSION = 3
     private val extensions = listOf("ttml", "yml", "yaml", "yrc", "qrc", "lrc", "txt")
 
     suspend fun find(context: Context, track: Track, skipCache: Boolean = false): LyricsResult? =
@@ -41,17 +41,31 @@ object LyricsRepository {
             if (local != null) {
                 return@withContext LyricsParser.parse(local.second)?.let { LyricsResult(it, "Folder: ${local.first}") }
             }
-            if (Settings.onlineLyrics.value) {
-                val result = runCatching { fromLrclib(track) }
-                    .onFailure { Log.w(TAG, "lrclib: ${it.message}") }
-                val online = result.getOrNull()
-                if (online != null) {
-                    writeCache(cacheFile, "LRCLIB", online)
-                    return@withContext LyricsParser.parse(online)?.let { LyricsResult(it, "LRCLIB") }
-                }
-                // only remember a real "not found", not a network error or a song without a title
-                if (result.isSuccess && track.title.isNotBlank()) writeCache(cacheFile, "LRCLIB", null)
+            if (!Settings.onlineLyrics.value || track.title.isBlank()) return@withContext null
+            // Providers in order; a synced result wins, unsynced text is kept as a fallback.
+            val providers = buildList<Pair<String, (Track) -> String?>> {
+                add("LRCLIB" to ::fromLrclib)
+                if (Settings.neteaseLyrics.value) add("NetEase" to ::fromNetease)
             }
+            var plain: Pair<String, String>? = null
+            var allAnswered = true
+            for ((name, provider) in providers) {
+                val result = runCatching { provider(track) }.onFailure { Log.w(TAG, "$name: ${it.message}") }
+                if (result.isFailure) allAnswered = false
+                val text = result.getOrNull() ?: continue
+                val parsed = LyricsParser.parse(text) ?: continue
+                if (parsed.synced) {
+                    writeCache(cacheFile, name, text)
+                    return@withContext LyricsResult(parsed, name)
+                }
+                if (plain == null) plain = name to text
+            }
+            plain?.let { (name, text) ->
+                writeCache(cacheFile, name, text)
+                return@withContext LyricsParser.parse(text)?.let { LyricsResult(it, name) }
+            }
+            // only remember a real "not found", not a network error
+            if (allAnswered) writeCache(cacheFile, "online", null)
             null
         }
 
@@ -190,5 +204,53 @@ object LyricsRepository {
         return (candidates.firstOrNull { has(it, "lyricsfile") }
             ?: candidates.firstOrNull { has(it, "syncedLyrics") }
             ?: candidates.firstOrNull())?.let { pick(it) }
+    }
+
+    // ------------------------------------------------------------ NetEase Cloud Music
+
+    private fun neteaseGet(url: String): String? {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 10000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+        c.setRequestProperty("Referer", "https://music.163.com")
+        return try {
+            if (c.responseCode == 200) c.inputStream.use { it.readBytes().decodeToString() } else null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun normName(s: String) = s.lowercase().replace(Regex("""[\s\p{Punct}（）【】「」・]"""), "")
+
+    /**
+     * Second provider, used when LRCLIB has nothing synced. Large catalogue (also K-pop / J-pop),
+     * often with word timing (YRC). Only a result whose title, artist and length match is used, so
+     * covers by other artists are skipped.
+     */
+    private fun fromNetease(t: Track): String? {
+        val title = simplifyTitle(t.title, t.artist)
+        val artist = t.artist.split(Regex("""[,&/;、]| feat\.? | ft\.? | x """)).first().trim()
+        val q = enc(listOf(title, artist).filter { it.isNotBlank() }.joinToString(" "))
+        val res = neteaseGet("https://music.163.com/api/cloudsearch/pc?s=$q&type=1&limit=10") ?: return null
+        val songs = JSONObject(res).optJSONObject("result")?.optJSONArray("songs") ?: return null
+        val durSec = t.durationMs / 1000.0
+        val wantTitle = normName(title)
+        val wantArtist = normName(artist)
+        val match = (0 until songs.length()).map { songs.getJSONObject(it) }.filter { s ->
+            val name = normName(simplifyTitle(s.optString("name")))
+            val artists = s.optJSONArray("ar")?.let { a -> (0 until a.length()).map { normName(a.getJSONObject(it).optString("name")) } }.orEmpty()
+            val len = s.optLong("dt") / 1000.0
+            name == wantTitle &&
+                (wantArtist.isEmpty() || artists.any { it.isNotEmpty() && (it.contains(wantArtist) || wantArtist.contains(it)) }) &&
+                (durSec <= 0 || abs(len - durSec) <= 30)
+        }.minByOrNull { abs(it.optLong("dt") / 1000.0 - durSec) } ?: return null
+        val ly = neteaseGet("https://music.163.com/api/song/lyric/v1?id=${match.optLong("id")}&lv=1&yv=1") ?: return null
+        val o = JSONObject(ly)
+        fun field(k: String) = o.optJSONObject(k)?.optString("lyric")
+            // drop the JSON credit lines ({"t":0,"c":[...]}) NetEase puts at the top
+            ?.lines()?.filterNot { it.trimStart().startsWith("{") }?.joinToString("\n")
+            ?.takeIf { it.isNotBlank() }
+        return field("yrc") ?: field("lrc")
     }
 }
