@@ -24,6 +24,11 @@ import kotlin.coroutines.resume
  * it to [CodeState], which mirrors it to the rear screen. Dynamic codes that refresh are followed.
  */
 class CodeDetectorService : AccessibilityService() {
+    private companion object {
+        /** Scans in a row without the code before the rear screen closes it (a refreshing code can blank out once). */
+        const val GONE_AFTER = 2
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loop: Job? = null
     private var foreground: String? = null
@@ -33,7 +38,13 @@ class CodeDetectorService : AccessibilityService() {
         setOf(packageName, "com.android.systemui", "android", "com.miui.securitycenter")
     }
 
+    /** The main screen going off hides the code at once (it can't be on screen any more). */
+    private val screenOff = object : android.content.BroadcastReceiver() {
+        override fun onReceive(c: android.content.Context, i: android.content.Intent) = CodeState.onGone()
+    }
+
     override fun onServiceConnected() {
+        registerReceiver(screenOff, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF))
         CodeState.serviceConnected.value = true
         CodeState.status.value = "Waiting for a watched app"
         scope.launch {
@@ -82,7 +93,10 @@ class CodeDetectorService : AccessibilityService() {
             while (scope.isActive) {
                 val started = SystemClock.elapsedRealtime()
                 val shot = capture()
-                if (shot != null) {
+                if (shot == null) {
+                    // no screenshot (screen off, app closing...): the code isn't visible either
+                    if (++misses >= GONE_AFTER) CodeState.onGone()
+                } else {
                     // no recycle(): the crop may share the screenshot's pixels
                     val r = withContext(Dispatchers.Default) { CodeScanner.scan(shot) }
                     when (r) {
@@ -95,11 +109,11 @@ class CodeDetectorService : AccessibilityService() {
                         }
                         ScanResult.NotFound -> {
                             // a refreshing code can blank out for a moment; wait a few scans
-                            if (++misses >= 3 && CodeState.current.value != null) CodeState.onGone()
+                            if (++misses >= GONE_AFTER && CodeState.current.value != null) CodeState.onGone()
                             CodeState.status.value = "Scanning $label…"
                         }
                         ScanResult.Blocked -> {
-                            if (++misses >= 3) CodeState.onGone()
+                            if (++misses >= GONE_AFTER) CodeState.onGone()
                             if (!blockedReported) {
                                 blockedReported = true
                                 CodeState.status.value =
@@ -142,6 +156,7 @@ class CodeDetectorService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOff) }
         CodeState.serviceConnected.value = false
         CodeState.onGone()
         scope.cancel()

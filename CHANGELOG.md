@@ -16,6 +16,8 @@
 - **Rear music card fully replaced:** tap the lyrics once to fade in the album art, title, artist, back / play-pause / skip (sent as media keys) and a volume bar; tap again to fade them out. The stock player stays hidden even when the rear screen dims (it used to show its art and title through the lyrics). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
 - **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
 - **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
+- **Code Mirror:** the rear code closes by itself as soon as it's no longer on the main screen (2 scans, or the main screen turning off).
+- **Code Mirror:** new rear layout. A gradient in the app's icon colours fills the whole screen, behind the camera too; the app's icon and name sit small at the top left beside the camera; the code fills the rest on a white rounded square. The code-type label is gone.
 - **LRC.RED** lyric provider (word sync, song parts, translations), first in the list.
 - Romanization and translation lines fade in and out when turned on or off.
 - Smoother rear lyrics: cheaper glow, a cached background, and position corrections eased in.

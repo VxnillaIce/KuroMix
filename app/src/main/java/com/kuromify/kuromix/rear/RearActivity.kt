@@ -86,18 +86,18 @@ class RearActivity : ComponentActivity() {
         val rotation = display?.rotation ?: Surface.ROTATION_0
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val inset = maxWidth * CAMERA_FRACTION
-            val pad = if (rotation == Surface.ROTATION_180) Modifier.padding(end = inset) else Modifier.padding(start = inset)
-            Box(Modifier.fillMaxSize().then(pad)) {
+            val flipped = rotation == Surface.ROTATION_180
+            val pad = if (flipped) Modifier.padding(end = inset) else Modifier.padding(start = inset)
             when (mode) {
+                // a code uses the whole screen: white behind the camera too, the code beside it
                 RearMode.CODE -> code?.let { c ->
                     RearCodeView(
-                        c,
+                        c, inset, flipped,
                         Modifier.fillMaxSize().clickable(noRipple, null) { CodeState.dismissCurrent() },
                     )
                 }
-                RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize())
+                RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize().then(pad))
                 RearMode.NONE -> Unit
-            }
             }
         }
     }
