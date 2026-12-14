@@ -14,15 +14,7 @@
     <string-array name="xposed_scope">
         <item>com.kuromify.kuromix</item>
         <item>android</item>
-        <item>com.android.systemui</item>
         <item>com.xiaomi.subscreencenter</item>
-        <item>com.miui.miinput</item>
-        <item>com.miui.securitycore</item>
-        <item>com.android.settings</item>
-        <item>com.android.nfc</item>
-        <item>com.miui.tsmclient</item>
-        <item>com.unionpay.tsmservice.mi</item>
-        <item>com.miui.nextpay</item>
         <item>com.google.android.apps.walletnfcrel</item>
     </string-array>
 </resources>

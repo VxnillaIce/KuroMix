@@ -18,6 +18,12 @@
 
 - **HyperIsland / Super Island**: live cards (Charging, Timer, Network, Temperature, Download), the mirror island, the HyperIsland screen, its SystemUI focus-notification hooks and the `hyperisland_kit` dependency.
 - Manifest entries for the missing `MediaSessionListenerService`.
+- **Google Wallet power-button remap** (Mi Pay double-click → Google Wallet): the dashboard switch, its hooks in Settings, Mi Input, Security Core, NFC, TSM Client and system_server, and those apps' LSPosed scope entries.
+- System UI from the LSPosed scope (nothing is hooked there any more).
+
+### Fixed
+
+- **Module status always red** when LSPosed was enabled: it relied on KuroMix being in its own LSPosed scope. The dashboard now also checks with root whether KuroMix's hooks loaded this boot (LSPosed log) and whether it is enabled in LSPosed, and shows "restart scope required" when it is enabled but not loaded yet.
 
 ## [KuroMix Update]
 

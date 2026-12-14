@@ -1,6 +1,6 @@
 # KuroMix
 
-**KuroMix** is an advanced HyperOS enhancement utility designed to unlock the full potential of Xiaomi devices with dual displays (like Xioami 17 Pro/Pro Max) and provide deep system remapping for global users.
+**KuroMix** is an advanced HyperOS enhancement utility designed to unlock the full potential of Xiaomi devices with dual displays (like Xioami 17 Pro/Pro Max).
 
 Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix bridges the gap between official limitations and a truly "global" user experience.
 
@@ -12,11 +12,6 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 *   **Global App Mirroring:** Unlike the stock "Subscreen" restricted list, KuroMix allows you to mirror **any** installed application to the rear display.
 *   **Precision Layouts:** Customize per-app **DPI** and **Lens Offsets** to ensure content is perfectly framed around camera lenses.
 *   **Soft Wake Persistence:** A specialized background service that keeps the rear display alive using high-frequency wake broadcasts and CPU wake locks, preventing aggressive system sleep.
-
-### 💳 Google Wallet (GPay) Hardware Remapping
-*   **Native Integration:** Seamlessly replaces the restricted "Mi Pay" entry in *Settings > Gesture Shortcuts > Double press power button* with **Google Wallet**.
-*   **Hardware Trigger:** Hijacks the native Mi Pay hardware shortcut to launch Google Wallet instantly from anywhere, including the lock screen.
-*   **Deep Rebranding:** Hooks system resources and UI components to replace all "Mi Pay/Transport Card" strings with "Google Wallet" for a native feel.
 
 ### 🎤 Rear Lyrics
 *   **In the stock music card:** live lyrics replace the rear screen's own music player, so paging, AOD, the clock and the home gesture stay native. Tap the lyrics to see the stock player's controls for 5 s. Without the hook, KuroMix opens its own rear lyrics screen instead.
@@ -49,14 +44,10 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 2.  **Grant Root Access** when prompted (or tap the status card in the dashboard to retry).
 3.  **Enable the Module** in LSPosed Manager.
 4.  **Configure Scope:** Ensure the following are checked in the LSPosed scope for KuroMix:
+    *   KuroMix itself (com.kuromify.kuromix) — optional, the dashboard also detects the module through root
     *   System Framework (android)
     *   Back display (com.xiaomi.subscreencenter) — Rear Lyrics music card, AOD guard
     *   Google Wallet (com.google.android.apps.walletnfcrel) and your bank apps — Code Mirror
-    *   Settings (com.android.settings)
-    *   Security Core (com.miui.securitycore)
-    *   Mi Input (com.miui.miinput)
-    *   NFC Service (com.android.nfc)
-    *   TSM Client / Mi Pay (com.miui.tsmclient)
 5.  **Reboot your device.**
 6.  For Rear Lyrics and Code Mirror, open their screens from the dashboard and grant notification access / the accessibility service (or use **Grant with root**).
 7.  Use the **Restart Scoped Apps** (↻) button in the KuroMix dashboard after making changes to avoid full reboots.

@@ -60,8 +60,11 @@ fun KuroMixDashboard(
     val scope = rememberCoroutineScope()
     val whitelistManager = remember { WhitelistManager(context) }
     var rootReady by remember { mutableStateOf<Boolean?>(null) }
-    val replaceMipayEnabled by whitelistManager.replaceMipayEnabledFlow.collectAsState(initial = false)
-    var isModuleActive by remember { mutableStateOf(RootShell.isModuleActive()) }
+    var moduleState by remember {
+        mutableStateOf(
+            if (RootShell.isModuleActive()) RootShell.LsposedState.RESTART_REQUIRED else RootShell.LsposedState.DISABLED
+        )
+    }
     var showRestartDialog by remember { mutableStateOf(false) }
     var showRestartFailedDialog by remember { mutableStateOf(false) }
 
@@ -75,7 +78,11 @@ fun KuroMixDashboard(
                 }
                 RootShell.isRootAvailable()
             }
-            isModuleActive = RootShell.isModuleActive()
+            moduleState = withContext(Dispatchers.IO) {
+                if (rootReady == true) RootShell.moduleStatus(context)
+                else if (RootShell.isModuleActive()) RootShell.LsposedState.RESTART_REQUIRED
+                else RootShell.LsposedState.DISABLED
+            }
         }
     }
 
@@ -120,7 +127,11 @@ fun KuroMixDashboard(
         ) {
             item {
                 ActivationStatusCard(
-                    status = if (isModuleActive) ModuleStatus.ACTIVE else ModuleStatus.DISABLED,
+                    status = when (moduleState) {
+                        RootShell.LsposedState.ACTIVE -> ModuleStatus.ACTIVE
+                        RootShell.LsposedState.RESTART_REQUIRED -> ModuleStatus.RESTART_REQUIRED
+                        RootShell.LsposedState.DISABLED -> ModuleStatus.DISABLED
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
@@ -162,8 +173,7 @@ fun KuroMixDashboard(
 
             item {
                 // Each entry here represents a whole app/module with its own
-                // settings screen. Google Wallet Enable is a single inline
-                // toggle with no sub-screen.
+                // settings screen.
                 Spacer(Modifier.height(16.dp))
                 SmallTitle(text = "MODULES")
                 Card(
@@ -183,17 +193,6 @@ fun KuroMixDashboard(
                         title = "Code Mirror",
                         summary = "Show QR codes and barcodes from Google Wallet or your banks on the rear screen",
                         onClick = onNavigateToCodeMirror
-                    )
-                    SwitchPreference(
-                        title = "Google Wallet Enable",
-                        summary = "Remap Mi Pay double-click to Google Wallet",
-                        checked = replaceMipayEnabled,
-                        onCheckedChange = {
-                            scope.launch {
-                                whitelistManager.setReplaceMipayEnabled(it)
-                                RootShell.setReplaceMipayProp(it)
-                            }
-                        }
                     )
                 }
             }
@@ -252,30 +251,14 @@ fun RestartAppsDialog(
 ) {
     val groups = listOf(
         RestartGroup(
-            title = "System UI",
-            summary = "com.android.systemui",
-            packages = listOf("com.android.systemui")
-        ),
-        RestartGroup(
-            title = "Settings",
-            summary = "com.android.settings",
-            packages = listOf("com.android.settings")
-        ),
-        RestartGroup(
             title = "Subscreen Center",
             summary = "com.xiaomi.subscreencenter",
             packages = listOf("com.xiaomi.subscreencenter")
         ),
         RestartGroup(
-            title = "GPay Scopes",
-            summary = "6 apps",
-            packages = listOf(
-                "com.miui.miinput",
-                "com.miui.securitycore",
-                "com.android.nfc",
-                "com.miui.tsmclient",
-                "com.miui.nextpay"
-            )
+            title = "Google Wallet",
+            summary = "com.google.android.apps.walletnfcrel",
+            packages = listOf("com.google.android.apps.walletnfcrel")
         )
     )
 

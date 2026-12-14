@@ -14,35 +14,10 @@ object RootShell {
     data class Result(val ok: Boolean, val out: List<String>, val err: List<String>)
     data class TaskInfo(val taskId: Int, val displayId: Int)
 
-    // ------------------------------------------------------------------
-    // Mi Pay / Google Wallet replacement
-    // ------------------------------------------------------------------
-
-    /**
-     * Property the LSPosed hook reads to decide whether to redirect Mi Pay.
-     * RootShell.setReplaceMipayProp writes this; KuroMixHook reads it.
-     */
-    private const val PROP_REPLACE_MIPAY = "persist.kuromix.replace_mipay"
-
-    /**
-     * MIUI's Settings.System key for the double-click-power gesture.
-     * Confirmed on device: value for Mi Pay is the string "mi_pay".
-     */
-    private const val SETTING_DOUBLE_CLICK_POWER = "double_click_power_key"
-
-    /** MIUI's native value for "Mi Pay" on this device. */
-    private const val MI_PAY_VALUE = "mi_pay"
-
-    private const val PREFS_NAME = "kuromix_prefs"
-    private const val PREF_ORIGINAL_POWER_KEY = "original_double_click_power_key"
-
     private fun run(cmd: String): Result {
         val r = Shell.cmd(cmd).exec()
         return Result(r.isSuccess, r.out, r.err)
     }
-
-    private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun isRootAvailable(): Boolean {
         val shell = Shell.getShell()
@@ -58,8 +33,60 @@ object RootShell {
         return actuallyRoot
     }
 
-    /** Returns true if the Xposed module is successfully hooked. Hooked by KuroMixHook. */
+    /**
+     * True when LSPosed has hooked KuroMix's own process (KuroMixHook.hookSelf replaces this).
+     * That only happens when KuroMix itself is in its LSPosed scope, which LSPosed does not do by
+     * default, so [moduleStatus] also asks LSPosed directly.
+     */
     fun isModuleActive(): Boolean = false
+
+    enum class LsposedState { ACTIVE, RESTART_REQUIRED, DISABLED }
+
+    private const val LSPD = "/data/adb/lspd"
+    private const val SELF_PKG = "com.kuromify.kuromix"
+
+    /**
+     * Works out the module state with root:
+     *  - ACTIVE: LSPosed's log for the current boot has lines from KuroMix's hooks in another
+     *    process (system_server, the rear screen app...). LSPosed tags every module log line with
+     *    "(process)[module package,". Lines from KuroMix's own process don't count: they only
+     *    show the module is enabled, not that the system hooks loaded.
+     *  - RESTART_REQUIRED: enabled in LSPosed, but nothing else has loaded it since boot.
+     *  - DISABLED: not enabled in LSPosed (or no LSPosed / no root).
+     */
+    fun moduleStatus(context: Context): LsposedState {
+        val loaded = run(
+            "grep -h -F '[$SELF_PKG,' $LSPD/log/modules_*.log | grep -v -F '($SELF_PKG)' | head -n 1"
+        ).let { it.ok && it.out.any { line -> line.isNotBlank() } }
+        if (loaded) return LsposedState.ACTIVE
+        return if (isModuleActive() || isEnabledInLsposed(context)) LsposedState.RESTART_REQUIRED
+        else LsposedState.DISABLED
+    }
+
+    /** Reads LSPosed's modules table (only enabled modules are listed there) from a private copy. */
+    private fun isEnabledInLsposed(context: Context): Boolean {
+        val dir = java.io.File(context.cacheDir, "lspd").apply { mkdirs() }
+        val uid = context.applicationInfo.uid
+        val copy = run(
+            "for f in modules_config.db modules_config.db-wal modules_config.db-shm; do " +
+                "[ -f $LSPD/config/\$f ] && cp $LSPD/config/\$f '${dir.absolutePath}/' ; done; " +
+                "chown -R $uid:$uid '${dir.absolutePath}'; chmod 600 '${dir.absolutePath}'/*"
+        )
+        if (!copy.ok) return false
+        return try {
+            android.database.sqlite.SQLiteDatabase.openDatabase(
+                java.io.File(dir, "modules_config.db").path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            ).use { db ->
+                db.rawQuery("SELECT 1 FROM modules WHERE module_pkg_name = ?", arrayOf(SELF_PKG)).use { it.moveToFirst() }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RootShell", "[KUROMIX_LOG] cannot read LSPosed config: ${e.message}")
+            false
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 
     /** Force-stops a package using root. */
     fun forceStopPackage(packageName: String): Result {
@@ -397,46 +424,4 @@ object RootShell {
         )
         return killRes
     }
-
-    // ------------------------------------------------------------------
-    // Mi Pay -> Google Wallet toggle
-    // ------------------------------------------------------------------
-
-    /**
-     * Enables or disables the Mi Pay -> Google Wallet redirect.
-     *
-     * IMPORTANT: This does NOT touch Settings.System.double_click_power_key.
-     * MIUI keeps its native value ("mi_pay") and launches Mi Pay normally;
-     * KuroMixHook intercepts the resulting activity / power-key event and
-     * redirects to Google Wallet only when this property is "1".
-     *
-     * Because we never write the setting, disabling is instant and there is
-     * no state to restore — the device can never end up stuck on "none".
-     */
-    fun setReplaceMipayProp(enabled: Boolean) {
-        val valStr = if (enabled) "1" else "0"
-        run("setprop $PROP_REPLACE_MIPAY $valStr")
-        android.util.Log.d(
-            "RootShell",
-            "[KUROMIX_LOG] setReplaceMipayProp($enabled) -> $PROP_REPLACE_MIPAY=$valStr"
-        )
-    }
-
-    /**
-     * Recovery helper: forces double_click_power_key back to Mi Pay.
-     * Useful if an older build of KuroMix left the setting on a value MIUI
-     * doesn't recognise (e.g. "none" or "launch_mi_pay").
-     */
-    fun restoreMiPayPowerKey() {
-        run("settings put system $SETTING_DOUBLE_CLICK_POWER $MI_PAY_VALUE")
-        android.util.Log.d("RootShell", "[KUROMIX_LOG] Restored power key to $MI_PAY_VALUE")
-    }
-
-    /** Diagnostic: read the current value. */
-    fun getDoubleClickPowerKey(): String? =
-        run("settings get system $SETTING_DOUBLE_CLICK_POWER")
-            .out
-            .firstOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() && it != "null" }
 }
