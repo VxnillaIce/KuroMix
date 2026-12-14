@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +50,7 @@ import top.yukonga.miuix.kmp.basic.VerticalScrollBar
 import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
@@ -76,6 +79,8 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val track by NowPlaying.track.collectAsState()
     val ls by LyricsController.state.collectAsState()
     val aspect = remember { RearDisplay.aspect(context).coerceIn(0.5f, 2.2f) }
+    val lyricsApps by Settings.lyricsApps.flow.collectAsState()
+    var pickingApp by remember { mutableStateOf(false) }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -131,8 +136,7 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             summary = when {
                                 !inCard -> "Off: KuroMix opens its own rear screen while music plays"
                                 host -> "Connected: lyrics replace the stock music player. Tap them to see its controls."
-                                else -> "Waiting for the rear screen hook (Rear screen center in LSPosed). " +
-                                    "Using KuroMix's own rear screen meanwhile."
+                                else -> "Waiting for the rear screen hook (Back display in KuroMix's LSPosed scope)"
                             },
                             checked = inCard,
                             onCheckedChange = {
@@ -179,10 +183,45 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             summary = "Look the current song up again",
                             onClick = { LyricsController.reload() }
                         )
+                        if (inCard) {
+                            ArrowPreference(
+                                title = "Refresh rear music card",
+                                summary = "Resend the lyrics to the rear screen",
+                                onClick = { CardBridge.ping() }
+                            )
+                        } else {
+                            ArrowPreference(
+                                title = "Show on rear now",
+                                summary = "Open KuroMix's own rear lyrics screen",
+                                onClick = { RearController.forceLyrics.value = true }
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "MUSIC APPS")
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        if (lyricsApps.isEmpty()) {
+                            BasicComponent(
+                                title = "All apps",
+                                summary = "Lyrics for whatever is playing. Add apps to limit lyrics to those players."
+                            )
+                        }
+                        lyricsApps.sortedBy { appLabel(context, it).lowercase() }.forEach { pkg ->
+                            AppRow(
+                                pkg = pkg,
+                                label = appLabel(context, pkg),
+                                endAction = {
+                                    IconButton(onClick = { Settings.lyricsApps.value = lyricsApps - pkg }) {
+                                        Icon(imageVector = MiuixIcons.Close, contentDescription = "Remove")
+                                    }
+                                }
+                            )
+                        }
                         ArrowPreference(
-                            title = "Show on rear now",
-                            summary = "Open KuroMix's own rear lyrics screen",
-                            onClick = { RearController.forceLyrics.value = true }
+                            title = "Add music app",
+                            onClick = { pickingApp = true }
                         )
                     }
                 }
@@ -264,5 +303,13 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                     .fillMaxHeight()
             )
         }
+    }
+
+    if (pickingApp) {
+        AppPickerSheet(
+            exclude = lyricsApps,
+            onDismiss = { pickingApp = false },
+            onPick = { Settings.lyricsApps.value = lyricsApps + it }
+        )
     }
 }

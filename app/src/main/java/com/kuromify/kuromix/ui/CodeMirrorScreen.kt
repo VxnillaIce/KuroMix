@@ -213,12 +213,12 @@ fun CodeMirrorScreen(onBack: () -> Unit) {
     }
 }
 
-private fun appLabel(ctx: Context, pkg: String): String = runCatching {
+internal fun appLabel(ctx: Context, pkg: String): String = runCatching {
     ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
 }.getOrDefault(pkg)
 
 @Composable
-private fun AppRow(
+internal fun AppRow(
     pkg: String,
     label: String,
     onClick: (() -> Unit)? = null,
@@ -246,7 +246,7 @@ private fun AppRow(
 }
 
 @Composable
-private fun AppPickerSheet(exclude: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun AppPickerSheet(exclude: Set<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     val context = LocalContext.current
     var show by remember { mutableStateOf(true) }
     var apps by remember { mutableStateOf<List<AppInfo>?>(null) }

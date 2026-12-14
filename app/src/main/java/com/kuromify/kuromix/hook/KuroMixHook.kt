@@ -6,6 +6,7 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import com.kuromify.kuromix.xposed.FreezerGuard
 import com.kuromify.kuromix.xposed.MusicCardHost
 import com.kuromify.kuromix.xposed.RearDisplayPolicy
 import com.kuromify.kuromix.xposed.SecureFlagHook
@@ -65,6 +66,9 @@ class KuroMixHook : IXposedHookLoadPackage {
                 if (lpparam.processName == "android" || lpparam.processName == "system_server") {
                     // Lets the rear lyrics / code screen open while locked.
                     RearDisplayPolicy.install(lpparam.classLoader)
+                    // Keeps HyperOS's freezer from freezing KuroMix, so rear lyrics
+                    // keep updating after you leave the app.
+                    FreezerGuard.install(lpparam.classLoader)
                 }
             }
 

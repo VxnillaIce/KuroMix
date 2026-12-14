@@ -70,6 +70,8 @@ object Settings {
     val keepRearAwake = bool("keep_rear_awake", true)
     /** Show lyrics inside the rear screen's own music card (needs the LSPosed hook). */
     val lyricsInCard = bool("lyrics_in_card", true)
+    /** Players whose songs get lyrics. Empty = every app with a media session. */
+    val lyricsApps = strSet("lyrics_apps", emptySet())
 
     // Codes
     val codeMirrorEnabled = bool("code_mirror", true)

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kuromify.kuromix.data.WhitelistManager
+import com.kuromify.kuromix.root.RootShell
 import com.kuromify.kuromix.ui.component.OS3GradientBanner
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -41,6 +42,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val whitelistManager = remember { WhitelistManager(context) }
     val darkModePref by whitelistManager.darkModePrefFlow.collectAsState(initial = 0)
+    val mirrorModuleEnabled by whitelistManager.mirrorModuleEnabledFlow.collectAsState(initial = false)
     val scrollBehavior = MiuixScrollBehavior()
 
     Scaffold(
@@ -104,15 +106,24 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             item {
                 Spacer(Modifier.height(16.dp))
-                SmallTitle(text = "ADVANCED HACKS")
+                SmallTitle(text = "REAR SCREEN MIRRORING")
                 Card(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
                     SwitchPreference(
-                        title = "Bypass Global Whitelist",
-                        summary = "Allow any app to run on the rear display",
-                        checked = true,
-                        onCheckedChange = { }
+                        title = "Enable Mirroring",
+                        summary = "Move apps to the rear screen with Quick Cast and the Mirror tiles. " +
+                            "Quick Cast appears in the bottom bar while this is on.",
+                        checked = mirrorModuleEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                whitelistManager.setMirrorModuleEnabled(enabled)
+                                // The LSPosed hook in system_server reacts to these: rear display
+                                // kept awake and the mirrored app kept alive.
+                                RootShell.setKeepAwakeProp(enabled)
+                                RootShell.setAntiKillProp(enabled)
+                            }
+                        }
                     )
                 }
                 Spacer(Modifier.height(32.dp))

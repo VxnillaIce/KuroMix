@@ -1,7 +1,6 @@
 package com.kuromify.kuromix.core
 
 import android.content.Context
-import com.kuromify.kuromix.bridge.CardBridge
 import com.kuromify.kuromix.code.CodeState
 import com.kuromify.kuromix.media.NowPlaying
 import com.kuromify.kuromix.rear.RearActivity
@@ -58,15 +57,16 @@ object RearController {
                 CodeState.current,
                 playingWithGrace,
                 Settings.rearLyricsEnabled.flow,
-                combine(forceLyrics, Settings.lyricsInCard.flow, CardBridge.hostConnected) { forced, inCard, host ->
-                    // lyrics live in the rear music card when the hook is there; else use our own screen
-                    forced to !(inCard && host)
+                combine(forceLyrics, Settings.lyricsInCard.flow) { forced, inCard ->
+                    // With "Use the rear music card" on, lyrics only ever go into the stock card
+                    // (through the LSPosed hook); KuroMix's own rear screen is used only when it's off.
+                    forced to !inCard
                 },
                 Settings.codeMirrorEnabled.flow,
             ) { code, playing, lyricsOn, (forced, separate), codeOn ->
                 when {
                     code != null && (codeOn || code.manual) -> RearMode.CODE
-                    forced || (lyricsOn && separate && playing) -> RearMode.LYRICS
+                    separate && (forced || (lyricsOn && playing)) -> RearMode.LYRICS
                     else -> RearMode.NONE
                 }
             }.distinctUntilChanged().collect { m ->

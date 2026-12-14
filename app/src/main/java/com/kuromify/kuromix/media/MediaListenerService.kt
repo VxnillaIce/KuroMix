@@ -13,6 +13,13 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.graphics.scale
+import com.kuromify.kuromix.core.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * Notification access gives us the active media sessions (title, artist, art, position) and the
@@ -22,6 +29,8 @@ class MediaListenerService : NotificationListenerService() {
     private var sessions: MediaSessionManager? = null
     private var controller: MediaController? = null
     private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var appsJob: Job? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
 
@@ -48,17 +57,30 @@ class MediaListenerService : NotificationListenerService() {
             pick(msm.getActiveSessions(component()))
         } catch (_: SecurityException) {
         }
+        // re-pick when the music-app list changes
+        appsJob?.cancel()
+        appsJob = scope.launch {
+            Settings.lyricsApps.flow.drop(1).collect {
+                runCatching { sessions?.getActiveSessions(component()) }.getOrNull()?.let { pick(it) }
+            }
+        }
     }
 
     override fun onListenerDisconnected() {
         NowPlaying.listenerConnected.value = false
+        appsJob?.cancel()
         sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
         controller?.unregisterCallback(callback)
         controller = null
     }
 
+    private fun allowed(c: MediaController): Boolean {
+        val apps = Settings.lyricsApps.value
+        return apps.isEmpty() || c.packageName in apps
+    }
+
     private fun pick(list: List<MediaController>?) {
-        val list = list.orEmpty()
+        val list = list.orEmpty().filter(::allowed)
         val best = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list.firstOrNull { it.sessionToken == controller?.sessionToken }
             ?: list.firstOrNull()

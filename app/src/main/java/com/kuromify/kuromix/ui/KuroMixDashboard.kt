@@ -51,7 +51,6 @@ private const val MODULE_API_LEVEL = 102
 @Composable
 fun KuroMixDashboard(
     onNavigateToSettings: () -> Unit,
-    onNavigateToMirrorSettings: () -> Unit,
     onNavigateToRearLyrics: () -> Unit,
     onNavigateToCodeMirror: () -> Unit,
     bottomPadding: Dp = 0.dp
@@ -179,11 +178,6 @@ fun KuroMixDashboard(
                 Card(
                     modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
-                    ArrowPreference(
-                        title = "Rear Screen Mirroring",
-                        summary = "Mirror this device's display to an external rear screen",
-                        onClick = onNavigateToMirrorSettings
-                    )
                     ArrowPreference(
                         title = "Rear Lyrics",
                         summary = "Live lyrics in the rear screen's music card",

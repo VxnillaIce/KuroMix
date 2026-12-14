@@ -13,16 +13,24 @@
   - Clears `FLAG_SECURE` in scoped wallet / bank apps; share-to-rear for images.
 - **AOD guard:** the rear launcher no longer covers the lyrics / code screen when the rear display goes to AOD or turns off.
 - `kuromix://` automation links.
+- **Music apps** list for Rear Lyrics: limit lyrics to chosen players (default: all).
+
+### Changed
+
+- **Rear Screen Mirroring** moved from the dashboard to **Settings → Enable Mirroring**. The Quick Cast tab only shows while it is on.
 
 ### Removed
 
 - **HyperIsland / Super Island**: live cards (Charging, Timer, Network, Temperature, Download), the mirror island, the HyperIsland screen, its SystemUI focus-notification hooks and the `hyperisland_kit` dependency.
+- The placeholder "Bypass Global Whitelist" switch in Settings (it did nothing).
 - Manifest entries for the missing `MediaSessionListenerService`.
 - **Google Wallet power-button remap** (Mi Pay double-click → Google Wallet): the dashboard switch, its hooks in Settings, Mi Input, Security Core, NFC, TSM Client and system_server, and those apps' LSPosed scope entries.
 - System UI from the LSPosed scope (nothing is hooked there any more).
 
 ### Fixed
 
+- **Rear lyrics only appeared while KuroMix was open.** HyperOS's freezer (Greeze) froze KuroMix right after leaving it. A system_server hook now keeps KuroMix out of the freezer.
+- With "Use the rear music card" on, KuroMix no longer opens its own rear lyrics screen (it covered the stock card). "Show on rear now" is replaced by "Refresh rear music card" in that mode.
 - **Module status always red** when LSPosed was enabled: it relied on KuroMix being in its own LSPosed scope. The dashboard now also checks with root whether KuroMix's hooks loaded this boot (LSPosed log) and whether it is enabled in LSPosed, and shows "restart scope required" when it is enabled but not loaded yet.
 
 ## [KuroMix Update]

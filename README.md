@@ -9,6 +9,7 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 ## 🚀 Key Features
 
 ### 📺 Intelligent Rear Display Mirroring (Quick Cast)
+*   Turn on **Settings → Enable Mirroring** to get the Quick Cast tab and the Mirror tiles.
 *   **Global App Mirroring:** Unlike the stock "Subscreen" restricted list, KuroMix allows you to mirror **any** installed application to the rear display.
 *   **Precision Layouts:** Customize per-app **DPI** and **Lens Offsets** to ensure content is perfectly framed around camera lenses.
 *   **Soft Wake Persistence:** A specialized background service that keeps the rear display alive using high-frequency wake broadcasts and CPU wake locks, preventing aggressive system sleep.
@@ -17,6 +18,8 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 *   **In the stock music card:** live lyrics replace the rear screen's own music player, so paging, AOD, the clock and the home gesture stay native. Tap the lyrics to see the stock player's controls for 5 s. Without the hook, KuroMix opens its own rear lyrics screen instead.
 *   **Two styles:** word-by-word **Karaoke** on a gradient from the cover art, and an **Apple Music**-style view with spring motion, distance blur and a moving blurred cover.
 *   **Formats:** LRC, Enhanced LRC, TTML (Apple), YRC (NetEase), QRC (QQ, decrypted), LRCLIB's word-timed Lyricsfile, plain text, and Flyme-style status-bar lyrics.
+*   **Music apps:** lyrics follow whatever is playing, or only the players you pick.
+*   **Stays live in the background:** the System Framework hook keeps HyperOS's app freezer (Greeze) from freezing KuroMix, so lyrics keep updating after you leave the app.
 *   **Sources:** on-device cache → your lyrics folder (`Artist - Title.ext`) → [LRCLIB](https://lrclib.net) (can be turned off).
 
 ### 📱 Code Mirror
