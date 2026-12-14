@@ -16,7 +16,11 @@ import android.view.Display
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +39,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
@@ -94,7 +102,10 @@ object MusicCardHost {
     private const val MUSIC_ELEMENT = "com.miui.maml.elements.MusicControlScreenElement"
     /** How long the card stays KuroMix's while a skip leaves no song. */
     private const val HOLD_MS = 2500L
-    private val BAR_HEIGHT = 50.dp
+
+    /** True while KuroMix owns the card: the stock player is kept at alpha 0 on every frame. */
+    @Volatile
+    private var hideStock = false
     private const val OVERLAY_TAG = "romi_lyrics_overlay"
 
     private val musicRoots: MutableSet<Any> = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap()))
@@ -283,7 +294,24 @@ object MusicCardHost {
         // lyrics themselves keep clear of the camera.
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         // the card view can be rebuilt on a song change: hide the stock player at once, not after a frame
-        if (enabled.value && NowPlaying.track.value != null) maml.alpha = 0f
+        hideStock = enabled.value && NowPlaying.track.value != null
+        if (hideStock) maml.alpha = 0f
+        // The card resets its own alpha (e.g. when the rear screen dims it switches to its AOD
+        // layout), so re-hide it before every frame instead of only once.
+        val enforce = android.view.ViewTreeObserver.OnPreDrawListener {
+            if (hideStock && maml.alpha != 0f && compose.isAttachedToWindow) {
+                maml.animate().cancel()
+                maml.alpha = 0f
+            }
+            true
+        }
+        maml.viewTreeObserver.addOnPreDrawListener(enforce)
+        compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                runCatching { maml.viewTreeObserver.removeOnPreDrawListener(enforce) }
+            }
+        })
         parent.addView(compose, parent.indexOfChild(maml) + 1, lp)
         XposedBridge.log("KuroMix: lyrics overlay attached to rear music card (camera inset ${cameraW}px)")
     }
@@ -305,6 +333,7 @@ object MusicCardHost {
         // KuroMix replaces the stock card for every song: lyrics when there are some, otherwise
         // album art, title and artist. Player buttons stay in the bottom bar.
         LaunchedEffect(showing) {
+            hideStock = showing
             maml.animate().cancel()
             if (showing) maml.alpha = 0f
             else maml.animate().alpha(1f).setDuration(250).start()
@@ -328,62 +357,147 @@ object MusicCardHost {
         val inset = with(density) { cameraInsetPx.toDp() }
         if (showing) {
             val noRipple = remember { MutableInteractionSource() }
+            // Tap once: song info + buttons + volume fade in. Tap again: they fade out.
+            var panel by remember { androidx.compose.runtime.mutableStateOf(false) }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = dimAlpha }
-                    // swallow taps so they don't reach the hidden stock player underneath
-                    .clickable(noRipple, null) {},
+                    // also keeps taps from reaching the hidden stock player underneath
+                    .clickable(noRipple, null) { panel = !panel },
             ) {
-                LiveLyricsStage(
-                    style, Modifier.fillMaxSize(), scale = 0.78f,
-                    embedded = true, contentInset = inset, blackout = blackout, bottomInset = BAR_HEIGHT,
+                val lyricsAlpha by androidx.compose.animation.core.animateFloatAsState(
+                    if (panel && !dozing.value) 0.15f else 1f, androidx.compose.animation.core.tween(250), label = "lyricsFade",
                 )
-                PlayerBar(self.context, playback.playing, inset, Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+                LiveLyricsStage(
+                    style, Modifier.fillMaxSize().graphicsLayer { alpha = lyricsAlpha }, scale = 0.78f,
+                    embedded = true, contentInset = inset, blackout = blackout,
+                )
+                // dim with a dark layer, never by making the overlay see-through
+                if (dimAlpha < 1f) Box(
+                    Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 1f - dimAlpha)),
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = panel && !dozing.value,
+                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)),
+                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(250)),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    PlayerPanel(self.context, track, playback.playing, inset)
+                }
             }
         }
     }
 
-    /** Back / play-pause / skip in a bar along the bottom, sent as media keys to whatever is playing. */
+    /** Song info, back / play-pause / skip (media keys to whatever is playing) and a volume slider. */
     @androidx.compose.runtime.Composable
-    private fun PlayerBar(
+    private fun PlayerPanel(
         ctx: Context,
+        track: com.kuromify.kuromix.media.Track?,
         playing: Boolean,
         inset: androidx.compose.ui.unit.Dp,
-        modifier: Modifier,
     ) {
+        val white = androidx.compose.ui.graphics.Color.White
+        val am = remember { ctx.getSystemService(android.media.AudioManager::class.java) }
         fun key(code: Int) {
-            val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return
             val t = SystemClock.uptimeMillis()
-            am.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0))
-            am.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0))
+            am?.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0))
+            am?.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0))
         }
-        Box(
-            modifier
-                .fillMaxWidth()
-                .height(BAR_HEIGHT)
-                .background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.4f)),
-                    ),
-                )
-                .padding(start = inset, bottom = 10.dp),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
+        val maxVol = remember { am?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1 }
+        var volume by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        // follow the volume keys too
+        LaunchedEffect(Unit) {
+            while (true) {
+                volume = (am?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0).toFloat() / maxVol
+                delay(500)
+            }
+        }
+        androidx.compose.foundation.layout.Column(
+            Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                .padding(start = inset + 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
         ) {
-            androidx.compose.foundation.layout.Row(
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(26.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                ControlButton(Icons.Filled.SkipPrevious, "Previous", 30.dp) {
-                    key(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            // icon, title, artist
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                track?.art?.let { bmp ->
+                    val img = remember(bmp) { bmp.asImageBitmap() }
+                    androidx.compose.foundation.Image(
+                        img, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.size(46.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+                    )
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(12.dp))
                 }
-                ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 36.dp) {
-                    key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                }
-                ControlButton(Icons.Filled.SkipNext, "Next", 30.dp) {
-                    key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+                // the clock sits in the top-right corner
+                androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 64.dp)) {
+                    androidx.compose.material3.Text(
+                        track?.title.orEmpty(), color = white, fontSize = 17.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1,
+                        modifier = Modifier.basicMarquee(),
+                    )
+                    if (!track?.artist.isNullOrBlank()) androidx.compose.material3.Text(
+                        track?.artist.orEmpty(), color = white.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
                 }
             }
+            // back / play-pause / skip
+            androidx.compose.foundation.layout.Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                ControlButton(Icons.Filled.SkipPrevious, "Previous", 34.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+                ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 42.dp) {
+                    key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
+                ControlButton(Icons.Filled.SkipNext, "Next", 34.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
+            }
+            // volume
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                androidx.compose.foundation.Image(
+                    if (volume <= 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    "Volume", colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(white.copy(alpha = 0.8f)),
+                    modifier = Modifier.size(18.dp),
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.size(10.dp))
+                VolumeBar(volume, Modifier.weight(1f)) {
+                    volume = it
+                    am?.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, kotlin.math.round(it * maxVol).toInt(), 0)
+                }
+            }
+        }
+    }
+
+    /** Thin volume bar: tap or drag anywhere on it. */
+    @androidx.compose.runtime.Composable
+    private fun VolumeBar(value: Float, modifier: Modifier, onChange: (Float) -> Unit) {
+        val white = androidx.compose.ui.graphics.Color.White
+        Box(
+            modifier
+                .height(28.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures { onChange((it.x / size.width).coerceIn(0f, 1f)) }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        onChange((change.position.x / size.width).coerceIn(0f, 1f))
+                    }
+                },
+            contentAlignment = androidx.compose.ui.Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier.fillMaxWidth().height(6.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .background(white.copy(alpha = 0.25f)),
+            )
+            Box(
+                Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(6.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                    .background(white),
+            )
         }
     }
 
