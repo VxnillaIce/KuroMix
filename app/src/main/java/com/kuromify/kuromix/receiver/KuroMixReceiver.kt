@@ -5,9 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.kuromify.kuromix.manager.RearDisplayManager
-import com.kuromify.kuromix.notification.SuperIslandManager
 import com.kuromify.kuromix.root.RootShell
-import com.kuromify.kuromix.service.MirrorMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,8 +14,7 @@ import kotlinx.coroutines.launch
  * Handles KuroMix broadcast actions.
  *
  * Currently the only action is [ACTION_STOP_MIRROR], dispatched by the
- * mirror island's Stop button and by any other surface that wants to tear
- * down an active mirror session.
+ * any surface that wants to tear down an active mirror session.
  *
  * Media control actions were removed along with the Media Player island.
  */
@@ -140,36 +137,7 @@ class KuroMixReceiver : BroadcastReceiver() {
                     )
 
                 /*
-                 * 4. Stop the mirror monitor.
-                 */
-                val monitorIntent =
-                    Intent(
-                        context,
-                        MirrorMonitorService::class.java
-                    )
-
-                context.stopService(
-                    monitorIntent
-                )
-
-                /*
-                 * 5. Remove both mirror notification surfaces:
-                 *    the HyperIsland card and the legacy plain
-                 *    notification. Only one of them will have
-                 *    been posted, but cancelling both is harmless.
-                 */
-                SuperIslandManager
-                    .cancelMirrorIsland(
-                        context
-                    )
-
-                SuperIslandManager
-                    .cancelMirrorNotification(
-                        context
-                    )
-
-                /*
-                 * 6. Signal the LSPosed hook to stop keeping
+                 * 4. Signal the LSPosed hook to stop keeping
                  *    the rear display awake.
                  */
                 RootShell

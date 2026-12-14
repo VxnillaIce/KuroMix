@@ -128,13 +128,7 @@ class MirrorTileService : TileService() {
 
             // 5. Migrate task
             Log.d(TAG, "[KUROMIX_LOG] Moving task $taskId to display $displayId")
-            val result = RootShell.moveTaskToDisplay(taskId, displayId)
-
-            // 6. Start Monitor Service (it will post the mirror island)
-            if (result.ok) {
-                val intent = Intent(context, MirrorMonitorService::class.java)
-                context.startService(intent)
-            }
+            RootShell.moveTaskToDisplay(taskId, displayId)
         }
     }
 

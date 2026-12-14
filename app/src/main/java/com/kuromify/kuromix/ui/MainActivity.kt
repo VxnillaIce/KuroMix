@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.content.ContextCompat
 import com.kuromify.kuromix.data.WhitelistManager
 import kotlinx.coroutines.launch
@@ -55,7 +56,11 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val pagerState = rememberPagerState(pageCount = { 3 })
+            // Quick Cast is only offered while mirroring is enabled (Settings)
+            val mirrorEnabled by whitelistManager.mirrorModuleEnabledFlow.collectAsState(initial = false)
+            val tabs = if (mirrorEnabled) listOf(Tab.Dashboard, Tab.QuickCast, Tab.About)
+            else listOf(Tab.Dashboard, Tab.About)
+            val pagerState = rememberPagerState(pageCount = { tabs.size })
             val coroutineScope = rememberCoroutineScope()
             var activeSubScreen by remember { mutableStateOf<SubScreen?>(null) }
             val darkModePref by whitelistManager.darkModePrefFlow.collectAsState(initial = 0)
@@ -96,48 +101,26 @@ class MainActivity : ComponentActivity() {
                 ) { subScreen ->
                     when (subScreen) {
                         SubScreen.Settings -> SettingsScreen(onBack = { activeSubScreen = null })
-                        SubScreen.MirrorSettings -> RearScreen(onBack = { activeSubScreen = null })
-                        SubScreen.HyperIsland -> HyperIslandScreen(onBack = { activeSubScreen = null })
+                        SubScreen.RearLyrics -> RearLyricsScreen(onBack = { activeSubScreen = null })
+                        SubScreen.CodeMirror -> CodeMirrorScreen(onBack = { activeSubScreen = null })
                         null -> {
                             Scaffold(
                                 bottomBar = {
                                     NavigationBar {
-                                        NavigationBarItem(
-                                            selected = pagerState.currentPage == 0,
-                                            onClick = {
-                                                if (pagerState.currentPage != 0) {
-                                                    coroutineScope.launch {
-                                                        pagerState.animateScrollToPage(0)
+                                        tabs.forEachIndexed { index, tab ->
+                                            NavigationBarItem(
+                                                selected = pagerState.currentPage == index,
+                                                onClick = {
+                                                    if (pagerState.currentPage != index) {
+                                                        coroutineScope.launch {
+                                                            pagerState.animateScrollToPage(index)
+                                                        }
                                                     }
-                                                }
-                                            },
-                                            icon = MiuixIcons.GridView,
-                                            label = "Dashboard"
-                                        )
-                                        NavigationBarItem(
-                                            selected = pagerState.currentPage == 1,
-                                            onClick = {
-                                                if (pagerState.currentPage != 1) {
-                                                    coroutineScope.launch {
-                                                        pagerState.animateScrollToPage(1)
-                                                    }
-                                                }
-                                            },
-                                            icon = MiuixIcons.ScreenMirroring,
-                                            label = "Quick Cast"
-                                        )
-                                        NavigationBarItem(
-                                            selected = pagerState.currentPage == 2,
-                                            onClick = {
-                                                if (pagerState.currentPage != 2) {
-                                                    coroutineScope.launch {
-                                                        pagerState.animateScrollToPage(2)
-                                                    }
-                                                }
-                                            },
-                                            icon = MiuixIcons.Info,
-                                            label = "About"
-                                        )
+                                                },
+                                                icon = tab.icon,
+                                                label = tab.label
+                                            )
+                                        }
                                     }
                                 }
                             ) { padding ->
@@ -146,15 +129,15 @@ class MainActivity : ComponentActivity() {
                                     state = pagerState,
                                     modifier = Modifier.fillMaxSize()
                                 ) { page ->
-                                    when (page) {
-                                        0 -> KuroMixDashboard(
+                                    when (tabs.getOrNull(page)) {
+                                        Tab.Dashboard, null -> KuroMixDashboard(
                                             onNavigateToSettings = { activeSubScreen = SubScreen.Settings },
-                                            onNavigateToMirrorSettings = { activeSubScreen = SubScreen.MirrorSettings },
-                                            onNavigateToHyperIsland = { activeSubScreen = SubScreen.HyperIsland },
+                                            onNavigateToRearLyrics = { activeSubScreen = SubScreen.RearLyrics },
+                                            onNavigateToCodeMirror = { activeSubScreen = SubScreen.CodeMirror },
                                             bottomPadding = bottomPadding
                                         )
-                                        1 -> QuickCastScreen(bottomPadding = bottomPadding)
-                                        2 -> AboutScreen(
+                                        Tab.QuickCast -> QuickCastScreen(bottomPadding = bottomPadding)
+                                        Tab.About -> AboutScreen(
                                             bottomPadding = bottomPadding,
                                             onBack = {
                                                 coroutineScope.launch {
@@ -173,9 +156,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+enum class Tab(val label: String, val icon: ImageVector) {
+    Dashboard("Dashboard", MiuixIcons.GridView),
+    QuickCast("Quick Cast", MiuixIcons.ScreenMirroring),
+    About("About", MiuixIcons.Info)
+}
+
 enum class SubScreen {
     Settings,
-    MirrorSettings,
-    HyperIsland
+    RearLyrics,
+    CodeMirror
 }
 

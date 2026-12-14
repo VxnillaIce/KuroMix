@@ -1,6 +1,6 @@
 # KuroMix
 
-**KuroMix** is an advanced HyperOS enhancement utility designed to unlock the full potential of Xiaomi devices with dual displays (like Xioami 17 Pro/Pro Max) and provide deep system remapping for global users.
+**KuroMix** is an advanced HyperOS enhancement utility designed to unlock the full potential of Xiaomi devices with dual displays (like Xioami 17 Pro/Pro Max).
 
 Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix bridges the gap between official limitations and a truly "global" user experience.
 
@@ -9,19 +9,23 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 ## 🚀 Key Features
 
 ### 📺 Intelligent Rear Display Mirroring (Quick Cast)
+*   Turn on **Settings → Enable Mirroring** to get the Quick Cast tab and the Mirror tiles.
 *   **Global App Mirroring:** Unlike the stock "Subscreen" restricted list, KuroMix allows you to mirror **any** installed application to the rear display.
 *   **Precision Layouts:** Customize per-app **DPI** and **Lens Offsets** to ensure content is perfectly framed around camera lenses.
 *   **Soft Wake Persistence:** A specialized background service that keeps the rear display alive using high-frequency wake broadcasts and CPU wake locks, preventing aggressive system sleep.
 
-### 💳 Google Wallet (GPay) Hardware Remapping
-*   **Native Integration:** Seamlessly replaces the restricted "Mi Pay" entry in *Settings > Gesture Shortcuts > Double press power button* with **Google Wallet**.
-*   **Hardware Trigger:** Hijacks the native Mi Pay hardware shortcut to launch Google Wallet instantly from anywhere, including the lock screen.
-*   **Deep Rebranding:** Hooks system resources and UI components to replace all "Mi Pay/Transport Card" strings with "Google Wallet" for a native feel.
+### 🎤 Rear Lyrics
+*   **In the stock music card:** live lyrics replace the rear screen's own music player, so paging, AOD, the clock and the home gesture stay native. Tap the lyrics to see the stock player's controls for 5 s. Without the hook, KuroMix opens its own rear lyrics screen instead.
+*   **Two styles:** word-by-word **Karaoke** on a gradient from the cover art, and an **Apple Music**-style view with spring motion, distance blur and a moving blurred cover.
+*   **Formats:** LRC, Enhanced LRC, TTML (Apple), YRC (NetEase), QRC (QQ, decrypted), LRCLIB's word-timed Lyricsfile, plain text, and Flyme-style status-bar lyrics.
+*   **Music apps:** lyrics follow whatever is playing, or only the players you pick.
+*   **Stays live in the background:** the System Framework hook keeps HyperOS's app freezer (Greeze) from freezing KuroMix, so lyrics keep updating after you leave the app.
+*   **Sources:** on-device cache → your lyrics folder (`Artist - Title.ext`) → [LRCLIB](https://lrclib.net) (can be turned off).
 
-### 🏝️ Super Island (Focus Notification) Integration
-*   **Live Status:** Triggers a dynamic HyperOS "Super Island" (pill) UI at the top of your front screen when mirroring is active.
-*   **Quick Control:** Expand the island to see which app is currently mirrored and access an instant "Stop Mirroring" button.
-*   **Intelligent Monitoring:** A background monitor ensures the island status is always in sync with the actual state of the rear display.
+### 📱 Code Mirror
+*   **Wallet & bank codes on the rear screen:** open a QR code, boarding pass or barcode in Google Wallet (or any app you add: banks, airlines…) and it appears on the rear screen at full brightness, clear of the camera, so it can be scanned. Codes that refresh are followed.
+*   **Screenshot-protected apps:** apps in KuroMix's LSPosed scope have `FLAG_SECURE` cleared so their codes can be read. Only apps you put in scope are affected.
+*   **Share to rear:** share any screenshot or photo of a code to KuroMix.
 
 ### 🛡️ Aggressive Background Persistence
 *   **Process Anti-Kill:** Hooks HyperOS `ProcessPolicy` to whitelist KuroMix and your mirrored apps from being frozen or killed by the system's aggressive battery management.
@@ -43,15 +47,13 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 2.  **Grant Root Access** when prompted (or tap the status card in the dashboard to retry).
 3.  **Enable the Module** in LSPosed Manager.
 4.  **Configure Scope:** Ensure the following are checked in the LSPosed scope for KuroMix:
+    *   KuroMix itself (com.kuromify.kuromix) — optional, the dashboard also detects the module through root
     *   System Framework (android)
-    *   System UI (com.android.systemui)
-    *   Settings (com.android.settings)
-    *   Security Core (com.miui.securitycore)
-    *   Mi Input (com.miui.miinput)
-    *   NFC Service (com.android.nfc)
-    *   TSM Client / Mi Pay (com.miui.tsmclient)
+    *   Back display (com.xiaomi.subscreencenter) — Rear Lyrics music card, AOD guard
+    *   Google Wallet (com.google.android.apps.walletnfcrel) and your bank apps — Code Mirror
 5.  **Reboot your device.**
-6.  Use the **Restart Scoped Apps** (↻) button in the KuroMix dashboard after making changes to avoid full reboots.
+6.  For Rear Lyrics and Code Mirror, open their screens from the dashboard and grant notification access / the accessibility service (or use **Grant with root**).
+7.  Use the **Restart Scoped Apps** (↻) button in the KuroMix dashboard after making changes to avoid full reboots.
 
 ---
 
@@ -59,6 +61,7 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 
 *   **UI Toolkit:** [Miuix KMP](https://github.com/compose-miuix-ui/miuix) by YuKongA.
 *   **Root Shell:** [libsu](https://github.com/topjohnwu/libsu) by topjohnwu.
+*   **Lyrics:** [LRCLIB](https://lrclib.net). **Barcodes:** [ZXing](https://github.com/zxing/zxing).
 *   **Inspiration:** ZHITool and HyperCeiler for their pioneering work on HyperOS modification.
 
 ---
@@ -66,3 +69,9 @@ Combining **Root-level shell access** with an **LSPosed/Xposed module**, KuroMix
 ## ⚖️ Disclaimer
 
 KuroMix is a powerful system modification tool. Use it at your own risk. The developer is not responsible for any damage, data loss, bricked devices resulting from the use of this software or even losing Mixue Coupon Code.
+
+---
+
+## 🔗 Automation
+
+`kuromix://lyrics/show`, `kuromix://lyrics/hide`, `kuromix://lyrics/reload`, `kuromix://close`, `kuromix://code?text=…&format=QR_CODE` (any ZXing format name).

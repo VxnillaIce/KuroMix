@@ -1,5 +1,53 @@
 # Changelog
 
+## [Rear Lyrics & Code Mirror]
+
+### Added
+
+- **Rear Lyrics** module (Dashboard → Modules).
+  - Lyrics are drawn inside the rear screen's stock music card by a hook in `com.xiaomi.subscreencenter`; the stock player's controls come back for 5 s on tap. Falls back to a KuroMix rear screen when the hook is not running.
+  - Karaoke and Apple Music styles; LRC, Enhanced LRC, TTML, YRC, QRC, LRCLIB Lyricsfile, plain text and status-bar lyrics.
+  - Works with players that only fill the session description (e.g. BitChord).
+- **Code Mirror** module (Dashboard → Modules).
+  - Finds QR codes and barcodes in Google Wallet and other watched apps through an accessibility service and shows them on the rear screen, re-rendered or mirrored, kept clear of the camera.
+  - Clears `FLAG_SECURE` in scoped wallet / bank apps; share-to-rear for images.
+- **AOD guard:** the rear launcher no longer covers the lyrics / code screen when the rear display goes to AOD or turns off.
+- `kuromix://` automation links.
+- **Rear music card fully replaced:** tap the lyrics once to fade in the album art, title, artist, back / play-pause / skip (sent as media keys) and a volume bar; tap again to fade them out. The stock player stays hidden even when the rear screen dims (it used to show its art and title through the lyrics). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
+- **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
+- **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
+- **LRC.RED** lyric provider (word sync, song parts, translations), first in the list.
+- Romanization and translation lines fade in and out when turned on or off.
+- Smoother rear lyrics: cheaper glow, a cached background, and position corrections eased in.
+- Instrumentals from LRCLIB no longer show raw Lyricsfile text.
+- **Romanization and translation toggles** in the rear card's controls (also change the app setting).
+- **Previous** in the rear card's controls goes to the previous song even mid-song when the player's notification offers "previous item".
+- **Hold to show controls** option for the rear card, so a stray touch does nothing; a bar fades in and fills while you hold.
+- **Provider priority:** reorder providers with up / down arrows, and choose "Best sync first" (word sync, then line sync, then plain lyrics from any provider) or strict list order.
+- **Apple Music style background** remade as a slowly drifting colour gradient from the cover (the rotating cover image left a spinning edge on the left).
+- **Black background when dim** option: the rear card fades to black in dim / AOD and fades back on wake.
+- **Video titles cleaned for lyric search** ("Song (Music Video) | Artist feat. X" → "Song"), with a looser length match for music videos. Earlier "not found" results are retried.
+- **Music apps** list for Rear Lyrics: limit lyrics to chosen players (default: all).
+
+### Changed
+
+- **Rear Screen Mirroring** moved from the dashboard to **Settings → Enable Mirroring**. The Quick Cast tab only shows while it is on.
+
+### Removed
+
+- **HyperIsland / Super Island**: live cards (Charging, Timer, Network, Temperature, Download), the mirror island, the HyperIsland screen, its SystemUI focus-notification hooks and the `hyperisland_kit` dependency.
+- The placeholder "Bypass Global Whitelist" switch in Settings (it did nothing).
+- Manifest entries for the missing `MediaSessionListenerService`.
+- **Google Wallet power-button remap** (Mi Pay double-click → Google Wallet): the dashboard switch, its hooks in Settings, Mi Input, Security Core, NFC, TSM Client and system_server, and those apps' LSPosed scope entries.
+- System UI from the LSPosed scope (nothing is hooked there any more).
+
+### Fixed
+
+- **Rear lyrics only appeared while KuroMix was open.** HyperOS's freezer (Greeze) froze KuroMix right after leaving it. A system_server hook now keeps KuroMix out of the freezer.
+- With "Use the rear music card" on, KuroMix no longer opens its own rear lyrics screen (it covered the stock card). "Show on rear now" is replaced by "Refresh rear music card" in that mode.
+- "Add app" / "Add music app" sheets did not open (they were outside the MiuiX Scaffold).
+- **Module status always red** when LSPosed was enabled: it relied on KuroMix being in its own LSPosed scope. The dashboard now also checks with root whether KuroMix's hooks loaded this boot (LSPosed log) and whether it is enabled in LSPosed, and shows "restart scope required" when it is enabled but not loaded yet.
+
 ## [KuroMix Update]
 
 ### Added

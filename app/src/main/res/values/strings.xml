@@ -5,17 +5,16 @@
     <string name="status_not_activated">Not Activated</string>
     <string name="xposed_api_version">API 102</string>
 
+    <!-- Rear Lyrics / Code Mirror -->
+    <string name="share_to_rear">Show code on rear screen</string>
+    <string name="listener_label">KuroMix rear lyrics</string>
+    <string name="a11y_label">KuroMix code mirror</string>
+    <string name="a11y_description">While an app on your list (such as Google Wallet or your bank) is open, KuroMix takes screenshots of the main screen to find a QR or barcode, then shows it on the rear screen. Screenshots stay on the device and are never saved.</string>
+
     <string-array name="xposed_scope">
         <item>com.kuromify.kuromix</item>
         <item>android</item>
-        <item>com.android.systemui</item>
         <item>com.xiaomi.subscreencenter</item>
-        <item>com.miui.miinput</item>
-        <item>com.miui.securitycore</item>
-        <item>com.android.settings</item>
-        <item>com.android.nfc</item>
-        <item>com.miui.tsmclient</item>
-        <item>com.unionpay.tsmservice.mi</item>
-        <item>com.miui.nextpay</item>
+        <item>com.google.android.apps.walletnfcrel</item>
     </string-array>
 </resources>

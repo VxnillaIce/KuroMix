@@ -35,7 +35,6 @@ class WhitelistManager(private val context: Context) {
         private val MODULE_MIRROR_ENABLED_KEY = booleanPreferencesKey("module_mirror_enabled")
         private val MODULE_KEEP_AWAKE_ENABLED_KEY = booleanPreferencesKey("module_keep_awake_enabled")
         private val MODULE_ANTI_KILL_ENABLED_KEY = booleanPreferencesKey("module_anti_kill_enabled")
-        private val MODULE_REPLACE_MIPAY_KEY = booleanPreferencesKey("module_replace_mipay_enabled")
         private val PER_APP_CONFIG_KEY = stringPreferencesKey("per_app_config_json")
     }
 
@@ -84,11 +83,6 @@ class WhitelistManager(private val context: Context) {
             preferences[MODULE_ANTI_KILL_ENABLED_KEY] ?: false
         }
 
-    val replaceMipayEnabledFlow: Flow<Boolean> = context.dataStore.data
-        .map { preferences ->
-            preferences[MODULE_REPLACE_MIPAY_KEY] ?: false
-        }
-
     val perAppConfigFlow: Flow<Map<String, AppConfig>> = context.dataStore.data
         .map { preferences ->
             val jsonStr = preferences[PER_APP_CONFIG_KEY] ?: return@map emptyMap<String, AppConfig>()
@@ -117,12 +111,6 @@ class WhitelistManager(private val context: Context) {
     suspend fun setAntiKillEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[MODULE_ANTI_KILL_ENABLED_KEY] = enabled
-        }
-    }
-
-    suspend fun setReplaceMipayEnabled(enabled: Boolean) {
-        context.dataStore.edit { preferences ->
-            preferences[MODULE_REPLACE_MIPAY_KEY] = enabled
         }
     }
 
