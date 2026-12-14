@@ -166,4 +166,13 @@ lines:
         assertEquals("a very long word list that the emitter wrapped onto a second line", b.words[2].text)
         assertEquals(13890, b.words[2].endMs)
     }
+
+    @Test
+    fun videoTitlesAreCleaned() {
+        assertEquals("NEWLY HUMAN FEELING", LyricsRepository.simplifyTitle("NEWLY HUMAN FEELING (Music Video) | Moe Shop feat. Jamie Paige", "Moe Shop"))
+        assertEquals("Supernatural", LyricsRepository.simplifyTitle("NewJeans - Supernatural [Official MV]", "NewJeans"))
+        assertEquals("Why", LyricsRepository.simplifyTitle("Why", "Kep1er"))
+        assertEquals("Love Story (Taylor's Version)", LyricsRepository.simplifyTitle("Love Story (Taylor's Version)", "Taylor Swift"))
+        assertEquals("Song", LyricsRepository.simplifyTitle("Song (feat. Someone)", "A"))
+    }
 }

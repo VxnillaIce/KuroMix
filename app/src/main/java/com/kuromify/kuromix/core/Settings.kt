@@ -72,6 +72,8 @@ object Settings {
     val lyricsInCard = bool("lyrics_in_card", true)
     /** Players whose songs get lyrics. Empty = every app with a media session. */
     val lyricsApps = strSet("lyrics_apps", emptySet())
+    /** Rear music card: fade the background to black while the rear screen is dim / in AOD. */
+    val blackWhenDim = bool("black_when_dim", false)
 
     // Codes
     val codeMirrorEnabled = bool("code_mirror", true)

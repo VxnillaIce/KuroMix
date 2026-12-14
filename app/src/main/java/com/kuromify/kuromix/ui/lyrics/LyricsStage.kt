@@ -68,8 +68,8 @@ fun LiveLyricsStage(
     embedded: Boolean = false,
     /** Space kept clear on the left for the rear camera. */
     contentInset: androidx.compose.ui.unit.Dp = 0.dp,
-    /** AOD: plain black background. */
-    dozing: Boolean = false,
+    /** 0..1: black drawn over the background (dim / AOD), animated by the caller. */
+    blackout: Float = 0f,
 ) {
     val track by NowPlaying.track.collectAsState()
     val ls by LyricsController.state.collectAsState()
@@ -88,7 +88,7 @@ fun LiveLyricsStage(
         loading = ls.loading,
         showTranslation = showTr,
     )
-    LyricsStage(style, data, position, modifier, scale, embedded, contentInset, dozing)
+    LyricsStage(style, data, position, modifier, scale, embedded, contentInset, blackout)
 }
 
 /** The preview in the settings screen: real lyrics if something is playing, else a demo. */
@@ -117,12 +117,11 @@ fun LyricsStage(
     scale: Float = 1f,
     embedded: Boolean = false,
     contentInset: androidx.compose.ui.unit.Dp = 0.dp,
-    dozing: Boolean = false,
+    blackout: Float = 0f,
 ) {
     val colors = rememberArtColors(data.art)
     Box(modifier.fillMaxSize()) {
-        if (dozing) Box(Modifier.fillMaxSize().background(Color.Black))
-        else when (style) {
+        when (style) {
             LyricStyle.KARAOKE -> Box(
                 Modifier
                     .fillMaxSize()
@@ -130,6 +129,7 @@ fun LyricsStage(
             )
             LyricStyle.APPLE -> FlowingArtBackground(data.art, colors, Modifier.fillMaxSize())
         }
+        if (blackout > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = blackout.coerceIn(0f, 1f))))
         Column(Modifier.fillMaxSize().padding(start = contentInset)) {
             if (style == LyricStyle.KARAOKE && !embedded) Header(data, scale)
             val content = Modifier.weight(1f).fillMaxWidth()

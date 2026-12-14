@@ -26,6 +26,8 @@ data class LyricsResult(val lyrics: Lyrics, val source: String)
 object LyricsRepository {
     private const val TAG = "RomiLyrics"
     private const val MISS_TTL_MS = 24L * 3600 * 1000
+    /** Bump when the online lookup gets better, so earlier "not found" results are retried. */
+    private const val LOOKUP_VERSION = 2
     private val extensions = listOf("ttml", "yml", "yaml", "yrc", "qrc", "lrc", "txt")
 
     suspend fun find(context: Context, track: Track, skipCache: Boolean = false): LyricsResult? =
@@ -70,7 +72,9 @@ object LyricsRepository {
         return try {
             val o = JSONObject(f.readText())
             if (o.optBoolean("miss")) {
-                if (System.currentTimeMillis() - o.optLong("at") > MISS_TTL_MS) null else o.optString("source") to null
+                // misses from an older lookup (before title cleaning) are retried
+                if (o.optInt("v") < LOOKUP_VERSION || System.currentTimeMillis() - o.optLong("at") > MISS_TTL_MS) null
+                else o.optString("source") to null
             } else o.getString("source") to o.getString("text")
         } catch (_: Exception) {
             null
@@ -79,7 +83,7 @@ object LyricsRepository {
 
     private fun writeCache(f: File, source: String, text: String?) {
         val o = JSONObject().put("source", source).put("at", System.currentTimeMillis())
-        if (text == null) o.put("miss", true) else o.put("text", text)
+        if (text == null) o.put("miss", true).put("v", LOOKUP_VERSION) else o.put("text", text)
         runCatching { f.writeText(o.toString()) }
     }
 
@@ -128,10 +132,31 @@ object LyricsRepository {
         }
     }
 
-    private fun simplifyTitle(t: String) = t
-        .replace(Regex("""\s*[(\[](feat|ft|with)\.?[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("""\s+-\s+.*(remaster|version|edit|live|mix).*$""", RegexOption.IGNORE_CASE), "")
-        .trim()
+    private val videoWords =
+        """(?i)\b(official|music\s*video|m/?v|lyrics?|lyric\s*video|audio|video|visuali[sz]er|performance|color\s*coded|teaser|4k|hd|hq)\b"""
+            .toRegex()
+
+    /**
+     * Cleans titles that come from video players (BitChord and other YouTube front-ends), e.g.
+     * "NEWLY HUMAN FEELING (Music Video) | Moe Shop feat. Jamie Paige" -> "NEWLY HUMAN FEELING".
+     */
+    internal fun simplifyTitle(t: String, artist: String = ""): String {
+        var s = t.split(" | ", "｜", " || ").first()
+        // "(Official Music Video)", "[MV]", "【Lyric Video】" ...
+        s = Regex("""\s*[(\[【「]([^)\]】」]*)[)\]】」]""").replace(s) { m ->
+            if (videoWords.containsMatchIn(m.groupValues[1]) ||
+                m.groupValues[1].trim().lowercase().matches(Regex("""(feat|ft|with)\.?\s.*"""))
+            ) "" else m.value
+        }
+        s = s.replace(Regex("""\s+(feat|ft)\.?\s.*$""", RegexOption.IGNORE_CASE), "")
+        s = s.replace(Regex("""\s+-\s+.*(remaster|version|edit|live|mix).*$""", RegexOption.IGNORE_CASE), "")
+        // "Artist - Title"
+        if (artist.isNotBlank()) {
+            val prefix = Regex("""^\s*${Regex.escape(artist)}\s*[-–—:]\s*""", RegexOption.IGNORE_CASE)
+            s = s.replace(prefix, "")
+        }
+        return s.trim().ifEmpty { t.trim() }
+    }
 
     private fun pick(o: JSONObject): String? {
         if (o.optBoolean("instrumental")) return null
@@ -152,12 +177,16 @@ object LyricsRepository {
         }
         httpGet(exact)?.let { pick(JSONObject(it)) }?.let { return it }
 
-        val q = "$base/search?track_name=${enc(simplifyTitle(t.title))}" +
+        val clean = simplifyTitle(t.title, t.artist)
+        val q = "$base/search?track_name=${enc(clean)}" +
             if (t.artist.isNotBlank()) "&artist_name=${enc(t.artist)}" else ""
         val arr = httpGet(q)?.let { JSONArray(it) } ?: return null
-        val candidates = (0 until arr.length()).map { arr.getJSONObject(it) }
-            .filter { durSec <= 0 || abs(it.optDouble("duration", 0.0) - durSec) <= 4 }
+        val all = (0 until arr.length()).map { arr.getJSONObject(it) }
         fun has(o: JSONObject, k: String) = o.optString(k).let { it.isNotBlank() && it != "null" }
+        fun off(o: JSONObject) = abs(o.optDouble("duration", 0.0) - durSec)
+        // Same length first; music videos often run longer than the song, so then allow up to 30 s.
+        val candidates = if (durSec <= 0) all
+        else all.filter { off(it) <= 4 }.ifEmpty { all.filter { off(it) <= 30 }.sortedBy(::off) }
         return (candidates.firstOrNull { has(it, "lyricsfile") }
             ?: candidates.firstOrNull { has(it, "syncedLyrics") }
             ?: candidates.firstOrNull())?.let { pick(it) }

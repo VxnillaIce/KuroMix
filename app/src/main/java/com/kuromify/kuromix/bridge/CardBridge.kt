@@ -59,7 +59,7 @@ object CardBridge {
             combine(
                 LyricsController.state,
                 NowPlaying.track,
-                combine(Settings.rearLyricsEnabled.flow, Settings.lyricsInCard.flow) { a, b -> a && b },
+                combine(Settings.rearLyricsEnabled.flow, Settings.lyricsInCard.flow, Settings.blackWhenDim.flow) { a, b, c -> Triple(a, b, c) },
                 combine(Settings.lyricStyle.flow, Settings.showTranslation.flow, Settings.lyricOffsetMs.flow) { a, b, c -> Triple(a, b, c) },
                 NowPlaying.ticker,
             ) { _, _, _, _, _ -> }.collect { sendState() }
@@ -88,6 +88,7 @@ object CardBridge {
             putExtra("style", Settings.lyricStyle.value)
             putExtra("translation", Settings.showTranslation.value)
             putExtra("offset", Settings.lyricOffsetMs.value)
+            putExtra("blackWhenDim", Settings.blackWhenDim.value)
             putExtra("pkg", t?.packageName); putExtra("title", t?.title); putExtra("artist", t?.artist)
             putExtra("album", t?.album); putExtra("duration", t?.durationMs ?: 0L)
             putExtra("lyricsTrack", ls.trackId); putExtra("source", ls.source); putExtra("loading", ls.loading)

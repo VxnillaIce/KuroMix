@@ -13,6 +13,9 @@
   - Clears `FLAG_SECURE` in scoped wallet / bank apps; share-to-rear for images.
 - **AOD guard:** the rear launcher no longer covers the lyrics / code screen when the rear display goes to AOD or turns off.
 - `kuromix://` automation links.
+- **Player controls in the rear music card:** tap the lyrics for back / play-pause / skip (sent as media keys); the stock player no longer reappears while there are lyrics.
+- **Black background when dim** option: the rear card fades to black in dim / AOD and fades back on wake.
+- **Video titles cleaned for lyric search** ("Song (Music Video) | Artist feat. X" → "Song"), with a looser length match for music videos. Earlier "not found" results are retried.
 - **Music apps** list for Rear Lyrics: limit lyrics to chosen players (default: all).
 
 ### Changed
@@ -31,6 +34,7 @@
 
 - **Rear lyrics only appeared while KuroMix was open.** HyperOS's freezer (Greeze) froze KuroMix right after leaving it. A system_server hook now keeps KuroMix out of the freezer.
 - With "Use the rear music card" on, KuroMix no longer opens its own rear lyrics screen (it covered the stock card). "Show on rear now" is replaced by "Refresh rear music card" in that mode.
+- "Add app" / "Add music app" sheets did not open (they were outside the MiuiX Scaffold).
 - **Module status always red** when LSPosed was enabled: it relied on KuroMix being in its own LSPosed scope. The dashboard now also checks with root whether KuroMix's hooks loaded this boot (LSPosed log) and whether it is enabled in LSPosed, and shows "restart scope required" when it is enabled but not loaded yet.
 
 ## [KuroMix Update]

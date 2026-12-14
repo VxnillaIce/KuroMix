@@ -26,6 +26,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -158,6 +168,7 @@ object MusicCardHost {
         Settings.lyricStyle.setLocal(i.getStringExtra("style") ?: LyricStyle.KARAOKE.name)
         Settings.showTranslation.setLocal(i.getBooleanExtra("translation", true))
         Settings.lyricOffsetMs.setLocal(i.getIntExtra("offset", 0))
+        Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
             pkg, i.getStringExtra("title").orEmpty(), i.getStringExtra("artist").orEmpty(),
@@ -277,50 +288,132 @@ object MusicCardHost {
         val ls by LyricsController.state.collectAsState()
         val track by NowPlaying.track.collectAsState()
         val ticker by NowPlaying.ticker.collectAsState()
+        val playback by NowPlaying.playback.collectAsState()
         val styleName by Settings.lyricStyle.flow.collectAsState()
-        val peek by peekUntil.collectAsState()
+        val controlsUntil by peekUntil.collectAsState()
         val style = runCatching { LyricStyle.valueOf(styleName) }.getOrDefault(LyricStyle.KARAOKE)
-        val hasLyrics = on && track != null &&
+        val showing = on && track != null &&
             ((ls.trackId == track?.id && ls.lyrics != null) || ticker != null)
-        val now = SystemClock.elapsedRealtime()
-        val showing = hasLyrics && now >= peek
 
-        // Hide the stock card while lyrics show; bring it back for a peek or when there are none.
+        // The lyrics replace the stock card completely while there are lyrics; the stock card
+        // only comes back for songs without lyrics.
         LaunchedEffect(showing) {
             maml.animate().alpha(if (showing) 0f else 1f).setDuration(250).start()
         }
-        LaunchedEffect(peek) {
-            if (peek > SystemClock.elapsedRealtime()) {
-                delay(peek - SystemClock.elapsedRealtime())
+        LaunchedEffect(controlsUntil) {
+            val left = controlsUntil - SystemClock.elapsedRealtime()
+            if (left > 0) {
+                delay(left)
                 peekUntil.value = 0L
             }
         }
-        // AOD: black background and dimmer text, like the stock card.
-        val dim = remember { mutableFloatStateOf(1f) }
+        // Dim / AOD: dimmer, and optionally a black background; both fade in and back out.
         val dozing = remember { androidx.compose.runtime.mutableStateOf(false) }
         LaunchedEffect(Unit) {
             while (true) {
                 val st = self.display?.state
                 dozing.value = st == Display.STATE_DOZE || st == Display.STATE_DOZE_SUSPEND
-                dim.floatValue = if (dozing.value) 0.6f else 1f
-                delay(1000)
+                delay(500)
             }
         }
+        val blackWhenDim by Settings.blackWhenDim.flow.collectAsState()
+        val fade = androidx.compose.animation.core.tween<Float>(700)
+        val dimAlpha by androidx.compose.animation.core.animateFloatAsState(if (dozing.value) 0.7f else 1f, fade, label = "dim")
+        val blackout by androidx.compose.animation.core.animateFloatAsState(
+            if (dozing.value && blackWhenDim) 1f else 0f, fade, label = "blackout",
+        )
         val density = androidx.compose.ui.platform.LocalDensity.current
         val inset = with(density) { cameraInsetPx.toDp() }
         if (showing) {
             val noRipple = remember { MutableInteractionSource() }
+            val controls = controlsUntil > SystemClock.elapsedRealtime()
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = dim.floatValue }
-                    .clickable(noRipple, null) { peekUntil.value = SystemClock.elapsedRealtime() + PEEK_MS },
+                    .graphicsLayer { alpha = dimAlpha }
+                    .clickable(noRipple, null) {
+                        peekUntil.value = if (controls) 0L else SystemClock.elapsedRealtime() + PEEK_MS
+                    },
             ) {
                 LiveLyricsStage(
                     style, Modifier.fillMaxSize(), scale = 0.78f,
-                    embedded = true, contentInset = inset, dozing = dozing.value,
+                    embedded = true, contentInset = inset, blackout = blackout,
                 )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = controls,
+                    enter = androidx.compose.animation.fadeIn(),
+                    exit = androidx.compose.animation.fadeOut(),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    PlayerControls(self.context, playback.playing, inset) {
+                        // keep the buttons up while they are being used
+                        peekUntil.value = SystemClock.elapsedRealtime() + PEEK_MS
+                    }
+                }
             }
+        }
+    }
+
+    /** Back / play-pause / skip, sent as media keys to whatever is playing. */
+    @androidx.compose.runtime.Composable
+    private fun PlayerControls(
+        ctx: Context,
+        playing: Boolean,
+        inset: androidx.compose.ui.unit.Dp,
+        onUse: () -> Unit,
+    ) {
+        fun key(code: Int) {
+            onUse()
+            val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return
+            val t = SystemClock.uptimeMillis()
+            am.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0))
+            am.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0))
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f))
+                .padding(start = inset),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.foundation.layout.Row(
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                ControlButton(Icons.Filled.SkipPrevious, "Previous", 34.dp) {
+                    key(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                }
+                ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 44.dp) {
+                    key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
+                ControlButton(Icons.Filled.SkipNext, "Next", 34.dp) {
+                    key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun ControlButton(
+        icon: androidx.compose.ui.graphics.vector.ImageVector,
+        label: String,
+        size: androidx.compose.ui.unit.Dp,
+        onClick: () -> Unit,
+    ) {
+        Box(
+            Modifier
+                .size(size)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f))
+                .clickable(onClick = onClick),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.foundation.Image(
+                imageVector = icon,
+                contentDescription = label,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(androidx.compose.ui.graphics.Color.White),
+                modifier = Modifier.size(size * 0.55f),
+            )
         }
     }
 

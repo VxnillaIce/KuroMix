@@ -195,6 +195,15 @@ fun CodeMirrorScreen(onBack: () -> Unit) {
                 }
             }
 
+            // Overlays must be inside the Scaffold, which hosts MiuiX popups
+            if (picking) {
+                AppPickerSheet(
+                    exclude = watched,
+                    onDismiss = { picking = false },
+                    onPick = { Settings.watchedApps.value = watched + it }
+                )
+            }
+
             VerticalScrollBar(
                 adapter = rememberScrollBarAdapter(lazyListState),
                 modifier = Modifier
@@ -204,13 +213,6 @@ fun CodeMirrorScreen(onBack: () -> Unit) {
         }
     }
 
-    if (picking) {
-        AppPickerSheet(
-            exclude = watched,
-            onDismiss = { picking = false },
-            onPick = { Settings.watchedApps.value = watched + it }
-        )
-    }
 }
 
 internal fun appLabel(ctx: Context, pkg: String): String = runCatching {

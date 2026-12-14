@@ -80,6 +80,7 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val ls by LyricsController.state.collectAsState()
     val aspect = remember { RearDisplay.aspect(context).coerceIn(0.5f, 2.2f) }
     val lyricsApps by Settings.lyricsApps.flow.collectAsState()
+    val blackWhenDim by Settings.blackWhenDim.flow.collectAsState()
     var pickingApp by remember { mutableStateOf(false) }
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -286,6 +287,12 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             steps = 59
                         )
                         SwitchPreference(
+                            title = "Black background when dim",
+                            summary = "Rear music card fades to black while the rear screen is dim or in AOD, and fades back when it wakes",
+                            checked = blackWhenDim,
+                            onCheckedChange = { Settings.blackWhenDim.value = it }
+                        )
+                        SwitchPreference(
                             title = "Keep the rear screen on",
                             summary = "While KuroMix's own rear lyrics screen is showing",
                             checked = keepAwake,
@@ -294,6 +301,15 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(16.dp))
                 }
+            }
+
+            // Overlays must be inside the Scaffold, which hosts MiuiX popups
+            if (pickingApp) {
+                AppPickerSheet(
+                    exclude = lyricsApps,
+                    onDismiss = { pickingApp = false },
+                    onPick = { Settings.lyricsApps.value = lyricsApps + it }
+                )
             }
 
             VerticalScrollBar(
@@ -305,11 +321,4 @@ fun RearLyricsScreen(onBack: () -> Unit) {
         }
     }
 
-    if (pickingApp) {
-        AppPickerSheet(
-            exclude = lyricsApps,
-            onDismiss = { pickingApp = false },
-            onPick = { Settings.lyricsApps.value = lyricsApps + it }
-        )
-    }
 }
