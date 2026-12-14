@@ -2,4 +2,16 @@
 <resources>
 
     <style name="Theme.KuroMix" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Rear display: lyrics / mirrored codes -->
+    <style name="Theme.KuroMix.Rear" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+
+    <style name="Theme.KuroMix.Invisible" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoDisplay">true</item>
+    </style>
 </resources>

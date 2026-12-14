@@ -7,7 +7,6 @@ import android.util.Log
 import android.widget.Toast
 import com.kuromify.kuromix.data.WhitelistManager
 import com.kuromify.kuromix.manager.RearDisplayManager
-import com.kuromify.kuromix.notification.SuperIslandManager
 import com.kuromify.kuromix.root.RootShell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,16 +73,6 @@ class UnmirrorTileService : TileService() {
 
             // Tell the LSPosed hook to stop keeping the rear display awake.
             RootShell.setKeepAwakeProp(false)
-
-            val monitorIntent = Intent(
-                applicationContext,
-                MirrorMonitorService::class.java
-            )
-            applicationContext.stopService(monitorIntent)
-
-            // Cancel both mirror notification paths (island + legacy)
-            SuperIslandManager.cancelMirrorIsland(applicationContext)
-            SuperIslandManager.cancelMirrorNotification(applicationContext)
         }
     }
 

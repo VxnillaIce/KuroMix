@@ -81,7 +81,6 @@ private const val URL_VXNILLA = "https://github.com/VxnillaIce"
 private const val URL_DINOPIG = "https://github.com/dinopig1219"
 private const val URL_YUKONGA = "https://github.com/YuKongA"
 private const val URL_HYPERCEILER = "https://github.com/ReChronoRain/HyperCeiler"
-private const val URL_HYPERISLAND_KIT = "https://github.com/D4vidDf"
 private const val URL_KUROMIX_REPO = "https://github.com/VxnillaIce/KuroMix"
 
 @Composable
@@ -449,9 +448,14 @@ private fun KuroMixAboutContent(
                             onClick = { openUrl(context, URL_HYPERCEILER) },
                         )
                         ArrowPreference(
-                            title = "HyperIsland",
-                            summary = "HyperIsland-Kit by D4vidDf",
-                            onClick = { openUrl(context, URL_HYPERISLAND_KIT) },
+                            title = "Online lyrics",
+                            summary = "LRCLIB",
+                            onClick = { openUrl(context, "https://lrclib.net") },
+                        )
+                        ArrowPreference(
+                            title = "Barcode decoding",
+                            summary = "ZXing",
+                            onClick = { openUrl(context, "https://github.com/zxing/zxing") },
                         )
                         BasicComponent(
                             title = "Inspiration",

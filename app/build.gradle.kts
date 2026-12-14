@@ -96,7 +96,10 @@ dependencies {
 
     implementation(libs.core)
     implementation(libs.service)
-    implementation(libs.hyperisland.kit)
+    // Rear Lyrics / Code Mirror
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.palette.ktx)
 
     compileOnly(libs.xposed.api)
 

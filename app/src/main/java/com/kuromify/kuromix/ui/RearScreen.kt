@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kuromify.kuromix.data.WhitelistManager
 import com.kuromify.kuromix.manager.RearDisplayManager
-import com.kuromify.kuromix.notification.SuperIslandManager
 import com.kuromify.kuromix.root.RootShell
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -55,15 +54,8 @@ fun RearScreen(
     var rearDisplayId by remember { mutableStateOf(rearDisplays.primaryRearDisplayId()) }
     val mirrorModuleEnabled by whitelistManager.mirrorModuleEnabledFlow.collectAsState(initial = false)
 
-    // Read once on enter; refreshed when the screen is recomposed after
-    // the user toggles HyperIsland elsewhere.
-    var hyperIslandEnabled by remember {
-        mutableStateOf(SuperIslandManager.isHyperIslandHookEnabled(context))
-    }
-
     LaunchedEffect(Unit) {
         rearDisplayId = rearDisplays.primaryRearDisplayId()
-        hyperIslandEnabled = SuperIslandManager.isHyperIslandHookEnabled(context)
     }
 
     val scrollBehavior = MiuixScrollBehavior()
@@ -117,35 +109,6 @@ fun RearScreen(
                                     RootShell.setKeepAwakeProp(enabled)
                                     RootShell.setAntiKillProp(enabled)
                                 }
-                            }
-                        )
-                    }
-                }
-
-                item {
-                    SmallTitle(text = "NOTIFICATIONS")
-                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
-                        BasicComponent(
-                            title = if (hyperIslandEnabled) {
-                                "HyperIsland is enabled"
-                            } else {
-                                "HyperIsland is disabled"
-                            },
-                            summary = if (hyperIslandEnabled) {
-                                "A HyperIsland card will appear for the " +
-                                        "mirrored app, showing its name and " +
-                                        "a Stop action."
-                            } else {
-                                "Enable HyperIsland in the HyperIsland " +
-                                        "screen to show a card for the " +
-                                        "mirrored app. Until then, no " +
-                                        "notification will appear."
-                            },
-                            onClick = {
-                                // Refresh the state when the user taps,
-                                // in case they toggled it in the other screen.
-                                hyperIslandEnabled =
-                                    SuperIslandManager.isHyperIslandHookEnabled(context)
                             }
                         )
                     }

@@ -1,5 +1,24 @@
 # Changelog
 
+## [Rear Lyrics & Code Mirror]
+
+### Added
+
+- **Rear Lyrics** module (Dashboard → Modules).
+  - Lyrics are drawn inside the rear screen's stock music card by a hook in `com.xiaomi.subscreencenter`; the stock player's controls come back for 5 s on tap. Falls back to a KuroMix rear screen when the hook is not running.
+  - Karaoke and Apple Music styles; LRC, Enhanced LRC, TTML, YRC, QRC, LRCLIB Lyricsfile, plain text and status-bar lyrics.
+  - Works with players that only fill the session description (e.g. BitChord).
+- **Code Mirror** module (Dashboard → Modules).
+  - Finds QR codes and barcodes in Google Wallet and other watched apps through an accessibility service and shows them on the rear screen, re-rendered or mirrored, kept clear of the camera.
+  - Clears `FLAG_SECURE` in scoped wallet / bank apps; share-to-rear for images.
+- **AOD guard:** the rear launcher no longer covers the lyrics / code screen when the rear display goes to AOD or turns off.
+- `kuromix://` automation links.
+
+### Removed
+
+- **HyperIsland / Super Island**: live cards (Charging, Timer, Network, Temperature, Download), the mirror island, the HyperIsland screen, its SystemUI focus-notification hooks and the `hyperisland_kit` dependency.
+- Manifest entries for the missing `MediaSessionListenerService`.
+
 ## [KuroMix Update]
 
 ### Added

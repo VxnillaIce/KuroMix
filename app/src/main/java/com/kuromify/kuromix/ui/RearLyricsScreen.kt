@@ -1,0 +1,268 @@
+package com.kuromify.kuromix.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.kuromify.kuromix.bridge.CardBridge
+import com.kuromify.kuromix.core.LyricStyle
+import com.kuromify.kuromix.core.RearController
+import com.kuromify.kuromix.core.RearDisplay
+import com.kuromify.kuromix.core.Settings
+import com.kuromify.kuromix.lyrics.LyricsController
+import com.kuromify.kuromix.lyrics.LyricsRepository
+import com.kuromify.kuromix.media.NowPlaying
+import com.kuromify.kuromix.ui.lyrics.PreviewLyricsStage
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.VerticalScrollBar
+import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.SliderPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import kotlin.math.roundToInt
+
+/** Rear Lyrics module: live lyrics in the rear screen's music card (or a rear screen of its own). */
+@OptIn(ExperimentalScrollBarApi::class)
+@Composable
+fun RearLyricsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val enabled by Settings.rearLyricsEnabled.flow.collectAsState()
+    val styleName by Settings.lyricStyle.flow.collectAsState()
+    val style = runCatching { LyricStyle.valueOf(styleName) }.getOrDefault(LyricStyle.KARAOKE)
+    val inCard by Settings.lyricsInCard.flow.collectAsState()
+    val host by CardBridge.hostConnected.collectAsState()
+    val online by Settings.onlineLyrics.flow.collectAsState()
+    val ticker by Settings.tickerLyrics.flow.collectAsState()
+    val translation by Settings.showTranslation.flow.collectAsState()
+    val folder by Settings.lyricsFolder.flow.collectAsState()
+    val offset by Settings.lyricOffsetMs.flow.collectAsState()
+    val hideAfter by Settings.hideAfterPauseSec.flow.collectAsState()
+    val keepAwake by Settings.keepRearAwake.flow.collectAsState()
+    val track by NowPlaying.track.collectAsState()
+    val ls by LyricsController.state.collectAsState()
+    val aspect = remember { RearDisplay.aspect(context).coerceIn(0.5f, 2.2f) }
+
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            Settings.lyricsFolder.value = uri.toString()
+            LyricsController.reload()
+        }
+    }
+
+    val scrollBehavior = MiuixScrollBehavior()
+    val lazyListState = rememberLazyListState()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = "Rear Lyrics",
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(imageVector = MiuixIcons.Back, contentDescription = "Back")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + 8.dp,
+                    bottom = padding.calculateBottomPadding() + 16.dp
+                )
+            ) {
+                item {
+                    SetupCard(needsNotifications = true, needsAccessibility = false)
+                }
+
+                item {
+                    SmallTitle(text = "LYRICS")
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        SwitchPreference(
+                            title = "Show lyrics on the rear screen",
+                            summary = "While music plays",
+                            checked = enabled,
+                            onCheckedChange = { Settings.rearLyricsEnabled.value = it }
+                        )
+                        SwitchPreference(
+                            title = "Use the rear music card",
+                            summary = when {
+                                !inCard -> "Off: KuroMix opens its own rear screen while music plays"
+                                host -> "Connected: lyrics replace the stock music player. Tap them to see its controls."
+                                else -> "Waiting for the rear screen hook (Rear screen center in LSPosed). " +
+                                    "Using KuroMix's own rear screen meanwhile."
+                            },
+                            checked = inCard,
+                            onCheckedChange = {
+                                Settings.lyricsInCard.value = it
+                                if (it) CardBridge.ping()
+                            }
+                        )
+                        OverlayDropdownPreference(
+                            title = "Style",
+                            items = LyricStyle.entries.map { it.label },
+                            selectedIndex = LyricStyle.entries.indexOf(style),
+                            onSelectedIndexChange = { Settings.lyricStyle.value = LyricStyle.entries[it].name }
+                        )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "PREVIEW")
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
+                                .aspectRatio(aspect)
+                                .heightIn(max = 320.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        ) {
+                            PreviewLyricsStage(style, Modifier.fillMaxSize(), scale = 0.8f)
+                        }
+                        val t = track
+                        BasicComponent(
+                            title = if (t == null) "Nothing playing" else "${t.title} — ${t.artist}",
+                            summary = when {
+                                t == null -> "The preview shows demo lyrics"
+                                ls.loading -> "Looking for lyrics…"
+                                ls.lyrics != null -> "${ls.lyrics!!.format.label} from ${ls.source}" +
+                                    (if (ls.lyrics!!.wordSynced) " · word timing" else "") +
+                                    (if (ls.lyrics!!.hasTranslation) " · translation" else "")
+                                else -> "No lyrics found"
+                            }
+                        )
+                        ArrowPreference(
+                            title = "Search again",
+                            summary = "Look the current song up again",
+                            onClick = { LyricsController.reload() }
+                        )
+                        ArrowPreference(
+                            title = "Show on rear now",
+                            summary = "Open KuroMix's own rear lyrics screen",
+                            onClick = { RearController.forceLyrics.value = true }
+                        )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "SOURCES")
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        SwitchPreference(
+                            title = "Search online (LRCLIB)",
+                            summary = "Sends song title, artist, album and length to lrclib.net",
+                            checked = online,
+                            onCheckedChange = { Settings.onlineLyrics.value = it }
+                        )
+                        SwitchPreference(
+                            title = "Status-bar lyrics",
+                            summary = "Use the live line some players send as a ticker",
+                            checked = ticker,
+                            onCheckedChange = { Settings.tickerLyrics.value = it }
+                        )
+                        ArrowPreference(
+                            title = "Lyrics folder",
+                            summary = if (folder.isEmpty()) {
+                                "None. Name files \"Artist - Title.lrc\" (or .ttml .yrc .qrc .yml .txt)"
+                            } else {
+                                Uri.parse(folder).lastPathSegment ?: folder
+                            },
+                            onClick = { pickFolder.launch(null) }
+                        )
+                        ArrowPreference(
+                            title = "Clear lyrics cache",
+                            onClick = {
+                                LyricsRepository.clearCache(context)
+                                LyricsController.reload()
+                            }
+                        )
+                    }
+                }
+
+                item {
+                    SmallTitle(text = "DISPLAY")
+                    Card(modifier = Modifier.padding(horizontal = 12.dp)) {
+                        SwitchPreference(
+                            title = "Show translations",
+                            summary = "From LRC pairs, TTML or Apple translations",
+                            checked = translation,
+                            onCheckedChange = { Settings.showTranslation.value = it }
+                        )
+                        SliderPreference(
+                            title = "Timing offset",
+                            summary = "${if (offset > 0) "+" else ""}$offset ms",
+                            value = offset.toFloat(),
+                            onValueChange = { Settings.lyricOffsetMs.value = ((it / 50).roundToInt() * 50) },
+                            valueRange = -2000f..2000f,
+                            steps = 79
+                        )
+                        SliderPreference(
+                            title = "Hide after pause",
+                            summary = if (hideAfter == 0) "Right away" else "$hideAfter s",
+                            value = hideAfter.toFloat(),
+                            onValueChange = { Settings.hideAfterPauseSec.value = it.roundToInt() },
+                            valueRange = 0f..60f,
+                            steps = 59
+                        )
+                        SwitchPreference(
+                            title = "Keep the rear screen on",
+                            summary = "While KuroMix's own rear lyrics screen is showing",
+                            checked = keepAwake,
+                            onCheckedChange = { Settings.keepRearAwake.value = it }
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+
+            VerticalScrollBar(
+                adapter = rememberScrollBarAdapter(lazyListState),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+            )
+        }
+    }
+}

@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
                     when (subScreen) {
                         SubScreen.Settings -> SettingsScreen(onBack = { activeSubScreen = null })
                         SubScreen.MirrorSettings -> RearScreen(onBack = { activeSubScreen = null })
-                        SubScreen.HyperIsland -> HyperIslandScreen(onBack = { activeSubScreen = null })
+                        SubScreen.RearLyrics -> RearLyricsScreen(onBack = { activeSubScreen = null })
+                        SubScreen.CodeMirror -> CodeMirrorScreen(onBack = { activeSubScreen = null })
                         null -> {
                             Scaffold(
                                 bottomBar = {
@@ -150,7 +151,8 @@ class MainActivity : ComponentActivity() {
                                         0 -> KuroMixDashboard(
                                             onNavigateToSettings = { activeSubScreen = SubScreen.Settings },
                                             onNavigateToMirrorSettings = { activeSubScreen = SubScreen.MirrorSettings },
-                                            onNavigateToHyperIsland = { activeSubScreen = SubScreen.HyperIsland },
+                                            onNavigateToRearLyrics = { activeSubScreen = SubScreen.RearLyrics },
+                                            onNavigateToCodeMirror = { activeSubScreen = SubScreen.CodeMirror },
                                             bottomPadding = bottomPadding
                                         )
                                         1 -> QuickCastScreen(bottomPadding = bottomPadding)
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
 enum class SubScreen {
     Settings,
     MirrorSettings,
-    HyperIsland
+    RearLyrics,
+    CodeMirror
 }
 

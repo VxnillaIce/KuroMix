@@ -52,7 +52,8 @@ private const val MODULE_API_LEVEL = 102
 fun KuroMixDashboard(
     onNavigateToSettings: () -> Unit,
     onNavigateToMirrorSettings: () -> Unit,
-    onNavigateToHyperIsland: () -> Unit,
+    onNavigateToRearLyrics: () -> Unit,
+    onNavigateToCodeMirror: () -> Unit,
     bottomPadding: Dp = 0.dp
 ) {
     val context = LocalContext.current
@@ -174,9 +175,14 @@ fun KuroMixDashboard(
                         onClick = onNavigateToMirrorSettings
                     )
                     ArrowPreference(
-                        title = "HyperIsland",
-                        summary = "Charging, Timer, Network, and Temperature live cards",
-                        onClick = onNavigateToHyperIsland
+                        title = "Rear Lyrics",
+                        summary = "Live lyrics in the rear screen's music card",
+                        onClick = onNavigateToRearLyrics
+                    )
+                    ArrowPreference(
+                        title = "Code Mirror",
+                        summary = "Show QR codes and barcodes from Google Wallet or your banks on the rear screen",
+                        onClick = onNavigateToCodeMirror
                     )
                     SwitchPreference(
                         title = "Google Wallet Enable",

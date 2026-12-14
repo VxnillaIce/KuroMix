@@ -10,9 +10,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Rear Lyrics: only KuroMix may send lyrics to its hook inside the
+         rear-screen app (com.xiaomi.subscreencenter). -->
+    <permission
+        android:name="com.kuromify.kuromix.permission.REAR_CARD"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.kuromify.kuromix.permission.REAR_CARD" />
 
     <application
         android:name=".KuroMix"
@@ -28,7 +34,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="KuroMix: keep-alive + rear display hooks for HyperOS" />
+            android:value="KuroMix: rear display, rear lyrics and code mirror hooks for HyperOS" />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />
@@ -78,9 +84,6 @@
             </intent-filter>
         </service>
 
-        <service
-            android:name=".service.MirrorMonitorService"
-            android:exported="false" />
 
         <receiver
             android:name=".receiver.KuroMixReceiver"
@@ -90,55 +93,86 @@
             </intent-filter>
         </receiver>
 
-        <service
-            android:name=".notification.MediaSessionListenerService"
-            android:label="KuroMix Media Listener"
+
+
+
+
+
+        <!-- ─── Rear Lyrics / Code Mirror ─────────────────────────── -->
+
+        <!-- Runs on the rear display: lyrics or a mirrored QR / barcode -->
+        <activity
+            android:name=".rear.RearActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:excludeFromRecents="true"
             android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:showWhenLocked="true"
+            android:taskAffinity="com.kuromify.kuromix.rear"
+            android:theme="@style/Theme.KuroMix.Rear"
+            android:turnScreenOn="true">
+            <!-- HyperOS: 1 = this activity may show on the rear display
+                 (read by ActivityStarterImpl.isShouldShowOnRearDisplay) -->
+            <meta-data
+                android:name="miui.rear.policy"
+                android:value="1" />
+        </activity>
+
+        <!-- Share an image with a code in it to show the code on the rear screen -->
+        <activity
+            android:name=".code.ShareCodeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_to_rear"
+            android:taskAffinity=""
+            android:theme="@style/Theme.KuroMix.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- kuromix://lyrics/..., kuromix://code, kuromix://close for Tasker / MacroDroid -->
+        <activity
+            android:name=".LinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.KuroMix.Invisible">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kuromix" android:host="lyrics" />
+                <data android:scheme="kuromix" android:host="code" />
+                <data android:scheme="kuromix" android:host="close" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".media.MediaListenerService"
+            android:exported="true"
+            android:label="@string/listener_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
 
-        <receiver
-            android:name=".receiver.KuroMixCloseReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.kuromify.kuromix.CLOSE_LIVE" />
-            </intent-filter>
-        </receiver>
-
         <service
-            android:name=".notification.MediaSessionListenerService"
-            android:label="KuroMix Media Listener"
-            android:exported="false"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            android:name=".code.CodeDetectorService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
+                <action android:name="android.accessibilityservice.AccessibilityService" />
             </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/code_detector" />
         </service>
-
-        <receiver
-            android:name=".receiver.KuroMixCloseReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.kuromify.kuromix.CLOSE_LIVE" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Timer / Download HyperIsland action receiver -->
-        <receiver
-            android:name=".receiver.KuroMixLiveActionReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.kuromify.kuromix.TIMER_PAUSE" />
-                <action android:name="com.kuromify.kuromix.TIMER_RESUME" />
-                <action android:name="com.kuromify.kuromix.TIMER_RESET" />
-                <action android:name="com.kuromify.kuromix.DOWNLOAD_PAUSE" />
-                <action android:name="com.kuromify.kuromix.DOWNLOAD_RESUME" />
-                <action android:name="com.kuromify.kuromix.DOWNLOAD_RESET" />
-            </intent-filter>
-        </receiver>
 
     </application>
 </manifest>

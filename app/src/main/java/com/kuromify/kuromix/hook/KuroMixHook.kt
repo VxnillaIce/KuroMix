@@ -14,7 +14,10 @@ import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
-import java.util.concurrent.ConcurrentHashMap
+import com.kuromify.kuromix.xposed.MusicCardHost
+import com.kuromify.kuromix.xposed.RearDisplayPolicy
+import com.kuromify.kuromix.xposed.SecureFlagHook
+import com.kuromify.kuromix.xposed.SubScreenGuard
 
 class KuroMixHook : IXposedHookLoadPackage {
 
@@ -43,9 +46,6 @@ class KuroMixHook : IXposedHookLoadPackage {
         private const val KUROMIX_PKG =
             "com.kuromify.kuromix"
 
-        private const val HYPERISLAND_SETTING =
-            "kuromix_hyperisland_hook"
-
         // Single source of truth for the Mi Pay -> Google Wallet toggle.
         // RootShell.setReplaceMipayProp writes this exact property.
         private const val REPLACE_MIPAY_PROP =
@@ -67,45 +67,12 @@ class KuroMixHook : IXposedHookLoadPackage {
         )
     }
 
-    private val islandPluginLoaders =
-        ConcurrentHashMap.newKeySet<ClassLoader>()
-
-    private val islandHookedClasses =
-        ConcurrentHashMap.newKeySet<Class<*>>()
-
     /**
      * Returns true when the Google Wallet Enable switch is on.
      * Backed by persist.kuromix.replace_mipay, written by RootShell.
      */
     private fun isMiPayReplacementEnabled(): Boolean =
         getSysProp(REPLACE_MIPAY_PROP)
-
-    private fun isHyperIslandHookEnabled(): Boolean {
-        val application =
-            runCatching {
-                val activityThread =
-                    XposedHelpers.findClass(
-                        "android.app.ActivityThread",
-                        null
-                    )
-
-                XposedHelpers.callStaticMethod(
-                    activityThread,
-                    "currentApplication"
-                ) as? android.app.Application
-            }.getOrNull()
-                ?: return false
-
-        return try {
-            Settings.Global.getInt(
-                application.contentResolver,
-                HYPERISLAND_SETTING,
-                0
-            ) == 1
-        } catch (_: Throwable) {
-            false
-        }
-    }
 
     private fun tryHook(
         name: String,
@@ -132,13 +99,17 @@ class KuroMixHook : IXposedHookLoadPackage {
 
             "android" -> {
                 hookSystemServer(lpparam)
+                if (lpparam.processName == "android" || lpparam.processName == "system_server") {
+                    // Lets the rear lyrics / code screen open while locked.
+                    RearDisplayPolicy.install(lpparam.classLoader)
+                }
             }
 
+            // Nothing to hook here any more (the HyperIsland hooks were removed),
+            // but keep them out of the FLAG_SECURE branch below.
             "com.android.systemui",
             "com.miui.notification",
-            "com.miui.securitycenter" -> {
-                hookSystemUI(lpparam)
-            }
+            "com.miui.securitycenter" -> Unit
 
             "com.miui.miinput",
             "com.miui.securitycore",
@@ -150,6 +121,10 @@ class KuroMixHook : IXposedHookLoadPackage {
 
             "com.xiaomi.subscreencenter" -> {
                 hookSubScreenCenter(lpparam)
+                // Rear lyrics: keep the AOD launcher from covering the rear
+                // lyrics/code screen, and draw lyrics in the stock music card.
+                SubScreenGuard.install(lpparam.classLoader)
+                MusicCardHost.install(lpparam.classLoader)
             }
 
             in TARGET_PKGS -> {
@@ -160,6 +135,10 @@ class KuroMixHook : IXposedHookLoadPackage {
             KUROMIX_PKG -> {
                 hookSelf(lpparam)
             }
+
+            // Anything else in scope is a wallet / bank app whose code
+            // screens should reach the rear screen (Code mirror).
+            else -> SecureFlagHook.install()
         }
     }
 
@@ -301,491 +280,6 @@ class KuroMixHook : IXposedHookLoadPackage {
         }
     }
 
-    private fun hookDynamicIslandWhitelist(
-        lpparam: XC_LoadPackage.LoadPackageParam
-    ) {
-        installIslandWhitelistHooks(
-            lpparam.classLoader
-        )
-
-        tryHook(
-            "SystemUIPlugin.PluginFactory.createClassLoader"
-        ) {
-            val factoryClass =
-                XposedHelpers.findClassIfExists(
-                    "com.android.systemui.shared.plugins.PluginInstance\$PluginFactory",
-                    lpparam.classLoader
-                )
-                    ?: return@tryHook
-
-            XposedBridge.hookAllMethods(
-                factoryClass,
-                "createClassLoader",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        val loader =
-                            param.result as? ClassLoader
-                                ?: return
-
-                        installIslandWhitelistHooks(
-                            loader
-                        )
-                    }
-                }
-            )
-        }
-
-        tryHook(
-            "SystemUIPlugin.PluginInstance.loadPlugin"
-        ) {
-            val pluginInstanceClass =
-                XposedHelpers.findClassIfExists(
-                    "com.android.systemui.shared.plugins.PluginInstance",
-                    lpparam.classLoader
-                )
-                    ?: return@tryHook
-
-            XposedBridge.hookAllMethods(
-                pluginInstanceClass,
-                "loadPlugin",
-                object : XC_MethodHook() {
-                    override fun afterHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        collectIslandPluginLoaders(
-                            param.thisObject,
-                            param.result
-                        )
-                    }
-                }
-            )
-        }
-    }
-
-    private fun collectIslandPluginLoaders(
-        instance: Any?,
-        result: Any?
-    ) {
-        val loaders =
-            LinkedHashSet<ClassLoader>()
-
-        if (result is ClassLoader) {
-            loaders.add(result)
-        }
-
-        result?.javaClass
-            ?.classLoader
-            ?.let(loaders::add)
-
-        instance?.javaClass
-            ?.classLoader
-            ?.let(loaders::add)
-
-        instance?.javaClass
-            ?.declaredFields
-            ?.forEach { field ->
-                runCatching {
-                    field.isAccessible = true
-                    field.get(instance)
-                }.getOrNull()
-                    ?.let { value ->
-                        if (value is ClassLoader) {
-                            loaders.add(value)
-                        }
-
-                        value.javaClass
-                            .classLoader
-                            ?.let(loaders::add)
-                    }
-            }
-
-        loaders.forEach { loader ->
-            installIslandWhitelistHooks(
-                loader
-            )
-        }
-    }
-
-    private fun installIslandWhitelistHooks(
-        classLoader: ClassLoader
-    ) {
-        if (islandPluginLoaders.contains(classLoader)) {
-            return
-        }
-
-        val checkerClass =
-            XposedHelpers.findClassIfExists(
-                "miui.systemui.notification.focus.SignatureChecker",
-                classLoader
-            )
-
-        val managerClass =
-            XposedHelpers.findClassIfExists(
-                "miui.systemui.notification.NotificationSettingsManager",
-                classLoader
-            )
-
-        if (
-            checkerClass == null &&
-            managerClass == null
-        ) {
-            return
-        }
-
-        islandPluginLoaders.add(classLoader)
-
-        checkerClass?.let { clazz ->
-            if (islandHookedClasses.add(clazz)) {
-                tryHook(
-                    "IslandWhitelist.SignatureChecker.checkSignatures"
-                ) {
-                    XposedHelpers.findAndHookMethod(
-                        clazz,
-                        "checkSignatures",
-                        String::class.java,
-                        object : XC_MethodHook() {
-                            override fun beforeHookedMethod(
-                                param: MethodHookParam
-                            ) {
-                                if (isHyperIslandHookEnabled()) {
-                                    param.result = true
-                                }
-                            }
-                        }
-                    )
-                }
-            }
-        }
-
-        managerClass?.let { clazz ->
-            if (islandHookedClasses.add(clazz)) {
-                hookIslandBooleanMethod(
-                    clazz,
-                    "canShowFocus"
-                )
-
-                hookIslandBooleanMethod(
-                    clazz,
-                    "canCustomFocus"
-                )
-            }
-        }
-    }
-
-    private fun hookIslandBooleanMethod(
-        clazz: Class<*>,
-        methodName: String
-    ) {
-        tryHook(
-            "IslandWhitelist.$methodName"
-        ) {
-            XposedBridge.hookAllMethods(
-                clazz,
-                methodName,
-                object : XC_MethodHook() {
-                    override fun beforeHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        if (isHyperIslandHookEnabled()) {
-                            param.result = true
-                        }
-                    }
-                }
-            )
-        }
-    }
-
-    private fun hookNotificationFilterHelper(
-        lpparam: XC_LoadPackage.LoadPackageParam
-    ) {
-        tryHook("NotificationFilterHelper diagnostics") {
-
-            val clazz =
-                XposedHelpers.findClass(
-                    "miui.systemui.notification.NotificationFilterHelper",
-                    lpparam.classLoader
-                )
-
-            dumpClassMethods(
-                clazz,
-                "NotificationFilterHelper"
-            )
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isImportantNotification",
-                    Context::class.java,
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(1)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "isImportantNotification -> true"
-                                )
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isImportantNotification",
-                    Context::class.java,
-                    String::class.java,
-                    Notification::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(1)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "isImportantNotification(Context,String,Notification) -> true"
-                                )
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isAllowedShowFocus",
-                    Context::class.java,
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(1)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "isAllowedShowFocus -> true"
-                                )
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isSupportFocus",
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(0)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "isSupportFocus -> true"
-                                )
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isSystemApp",
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(0)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isAllowedShowResidentNotification",
-                    Context::class.java,
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(1)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "isAllowedShowResidentNotification -> true"
-                                )
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-
-            try {
-                XposedHelpers.findAndHookMethod(
-                    clazz,
-                    "isSupportResidentNotification",
-                    String::class.java,
-                    object : XC_MethodHook() {
-
-                        override fun beforeHookedMethod(
-                            param: MethodHookParam
-                        ) {
-                            val pkg =
-                                param.args
-                                    .getOrNull(0)
-                                    ?.toString()
-
-                            if (pkg == KUROMIX_PKG) {
-                                param.result = true
-                            }
-                        }
-                    }
-                )
-            } catch (_: Throwable) {
-            }
-        }
-    }
-
-    private fun dumpClassMethods(
-        clazz: Class<*>,
-        label: String
-    ) {
-        try {
-            XposedBridge.log(
-                "$TAG: $LOG ===== $label ====="
-            )
-
-            clazz.declaredMethods
-                .sortedBy { it.name }
-                .forEach { method ->
-
-                    XposedBridge.log(
-                        "$TAG: $LOG $label -> " +
-                                method.toGenericString()
-                    )
-                }
-
-            XposedBridge.log(
-                "$TAG: $LOG ===== END $label ====="
-            )
-
-        } catch (t: Throwable) {
-            XposedBridge.log(
-                "$TAG: $LOG Failed dumping $label: " +
-                        "${t.message}"
-            )
-        }
-    }
-
-    private fun hookFocusNotificationManager(
-        lpparam: XC_LoadPackage.LoadPackageParam
-    ) {
-        tryHook(
-            "FocusNotificationManager.isFocusNotificationAllowed"
-        ) {
-
-            val clazz =
-                XposedHelpers.findClass(
-                    "com.miui.systemui.notification.FocusNotificationManager",
-                    lpparam.classLoader
-                )
-
-            XposedHelpers.findAndHookMethod(
-                clazz,
-                "isFocusNotificationAllowed",
-                String::class.java,
-                Int::class.javaPrimitiveType,
-                object : XC_MethodHook() {
-
-                    override fun beforeHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        val pkg =
-                            param.args
-                                .getOrNull(0)
-                                ?.toString()
-
-                        if (pkg == KUROMIX_PKG) {
-                            XposedBridge.log(
-                                "$TAG: $LOG " +
-                                        "FocusNotificationManager -> true"
-                            )
-
-                            param.result = true
-                        }
-                    }
-                }
-            )
-        }
-    }
-
     private fun hookPowerKeyDoubleClick(
         lpparam: XC_LoadPackage.LoadPackageParam
     ) {
@@ -867,8 +361,6 @@ class KuroMixHook : IXposedHookLoadPackage {
     private fun hookSettingsUI(
         lpparam: XC_LoadPackage.LoadPackageParam
     ) {
-
-        hookNotificationFilterHelper(lpparam)
 
         tryHook("Settings Mi Pay text replacement") {
 
@@ -1231,132 +723,6 @@ class KuroMixHook : IXposedHookLoadPackage {
                 )
             }
         }
-    }
-
-    private fun hookSystemUI(
-        lpparam: XC_LoadPackage.LoadPackageParam
-    ) {
-        XposedBridge.log(
-            "$TAG: $LOG SystemUI loaded: " +
-                    lpparam.packageName
-        )
-
-        hookDynamicIslandWhitelist(lpparam)
-
-        tryHook(
-            "SpotlightController.isSpotlightAvailable"
-        ) {
-
-            val clazz =
-                XposedHelpers.findClassIfExists(
-                    "com.android.systemui.statusbar.notification.collection.provider.SpotlightController",
-                    lpparam.classLoader
-                )
-                    ?: return@tryHook
-
-            val entryClass =
-                XposedHelpers.findClassIfExists(
-                    "com.android.systemui.statusbar.notification.collection.NotificationEntry",
-                    lpparam.classLoader
-                )
-                    ?: return@tryHook
-
-            XposedHelpers.findAndHookMethod(
-                clazz,
-                "isSpotlightAvailable",
-                entryClass,
-                object : XC_MethodHook() {
-
-                    override fun beforeHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        try {
-                            val entry =
-                                param.args
-                                    .getOrNull(0)
-
-                            val sbn =
-                                XposedHelpers.callMethod(
-                                    entry,
-                                    "getSbn"
-                                ) as? android.service.notification.StatusBarNotification
-
-                            if (
-                                sbn?.packageName ==
-                                KUROMIX_PKG
-                            ) {
-                                param.result = true
-
-                                XposedBridge.log(
-                                    "$TAG: $LOG " +
-                                            "Spotlight available -> true"
-                                )
-                            }
-
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
-            )
-        }
-
-        tryHook(
-            "MiuiNotificationHelper.isResidentNotification"
-        ) {
-
-            val clazz =
-                XposedHelpers.findClassIfExists(
-                    "com.android.systemui.statusbar.notification.MiuiNotificationHelper",
-                    lpparam.classLoader
-                )
-                    ?: return@tryHook
-
-            val sbnClass =
-                android.service.notification
-                    .StatusBarNotification::class.java
-
-            XposedHelpers.findAndHookMethod(
-                clazz,
-                "isResidentNotification",
-                sbnClass,
-                object : XC_MethodHook() {
-
-                    override fun beforeHookedMethod(
-                        param: MethodHookParam
-                    ) {
-                        val sbn =
-                            param.args
-                                .getOrNull(0)
-                                    as? android.service.notification.StatusBarNotification
-                                ?: return
-
-                        if (
-                            sbn.packageName ==
-                            KUROMIX_PKG
-                        ) {
-                            param.result = true
-
-                            XposedBridge.log(
-                                "$TAG: $LOG " +
-                                        "Resident notification -> true"
-                            )
-                        }
-                    }
-                }
-            )
-        }
-
-        hookFocusNotificationManager(
-            lpparam
-        )
-
-        hookNotificationFilterHelper(
-            lpparam
-        )
-
-        hookPowerKeyDoubleClick(
-            lpparam
-        )
     }
 
     private fun hookSystemServer(
@@ -1767,14 +1133,6 @@ class KuroMixHook : IXposedHookLoadPackage {
             )
         }
 
-        hookNotificationFilterHelper(
-            lpparam
-        )
-
-        hookFocusNotificationManager(
-            lpparam
-        )
-
         hookPowerKeyDoubleClick(
             lpparam
         )
@@ -1855,14 +1213,6 @@ class KuroMixHook : IXposedHookLoadPackage {
                 }
             )
         }
-
-        hookFocusNotificationManager(
-            lpparam
-        )
-
-        hookNotificationFilterHelper(
-            lpparam
-        )
 
         hookPowerKeyDoubleClick(
             lpparam

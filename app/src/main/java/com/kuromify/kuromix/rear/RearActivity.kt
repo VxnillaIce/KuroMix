@@ -1,0 +1,104 @@
+package com.kuromify.kuromix.rear
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.padding
+import android.view.Surface
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.kuromify.kuromix.code.CodeState
+import com.kuromify.kuromix.core.LyricStyle
+import com.kuromify.kuromix.core.RearController
+import com.kuromify.kuromix.core.RearMode
+import com.kuromify.kuromix.core.Settings
+import com.kuromify.kuromix.ui.lyrics.LiveLyricsStage
+
+/** Lives on the rear display and shows whatever [RearController] says: lyrics or a code. */
+class RearActivity : ComponentActivity() {
+    companion object {
+        /** Width of the camera area on the Xiaomi 17 Pro rear screen (subscreencenter's camera_place_holder). */
+        const val CAMERA_FRACTION = 296f / 904f
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        setContent { RearScreen() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        RearController.activityVisible = true
+    }
+
+    override fun onStop() {
+        RearController.activityVisible = false
+        super.onStop()
+    }
+
+    private fun applyWindow(mode: RearMode, keepAwake: Boolean, maxBright: Boolean) {
+        if (keepAwake || mode == RearMode.CODE) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.attributes = window.attributes.apply {
+            screenBrightness = if (mode == RearMode.CODE && maxBright) 1f
+            else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
+
+    @Composable
+    private fun RearScreen() {
+        val mode by RearController.mode.collectAsState()
+        val code by CodeState.current.collectAsState()
+        val keepAwake by Settings.keepRearAwake.flow.collectAsState()
+        val maxBright by Settings.codeMaxBrightness.flow.collectAsState()
+        val styleName by Settings.lyricStyle.flow.collectAsState()
+        val style = runCatching { LyricStyle.valueOf(styleName) }.getOrDefault(LyricStyle.KARAOKE)
+
+        LaunchedEffect(mode, keepAwake, maxBright) {
+            if (mode == RearMode.NONE) finish() else applyWindow(mode, keepAwake, maxBright)
+        }
+
+        val noRipple = remember { MutableInteractionSource() }
+        // The rear camera sits on the left of the rear screen; subscreencenter keeps 296 of 904 px
+        // clear there. Do the same (mirrored if the screen is turned 180°).
+        val rotation = display?.rotation ?: Surface.ROTATION_0
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val inset = maxWidth * CAMERA_FRACTION
+            val pad = if (rotation == Surface.ROTATION_180) Modifier.padding(end = inset) else Modifier.padding(start = inset)
+            Box(Modifier.fillMaxSize().then(pad)) {
+            when (mode) {
+                RearMode.CODE -> code?.let { c ->
+                    RearCodeView(
+                        c,
+                        Modifier.fillMaxSize().clickable(noRipple, null) { CodeState.dismissCurrent() },
+                    )
+                }
+                RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize())
+                RearMode.NONE -> Unit
+            }
+            }
+        }
+    }
+}
