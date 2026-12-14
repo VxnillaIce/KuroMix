@@ -29,7 +29,7 @@ object LyricsRepository {
     private const val TAG = "RomiLyrics"
     private const val MISS_TTL_MS = 24L * 3600 * 1000
     /** Bump when the online lookup gets better, so earlier "not found" results are retried. */
-    private const val LOOKUP_VERSION = 4
+    private const val LOOKUP_VERSION = 5
     private val extensions = listOf("ttml", "yml", "yaml", "yrc", "qrc", "lrc", "txt")
 
     suspend fun find(context: Context, track: Track, skipCache: Boolean = false): LyricsResult? =
@@ -88,6 +88,7 @@ object LyricsRepository {
     private fun fetch(p: LyricProvider, t: Track): String? = when (p) {
         LyricProvider.LRCLIB -> fromLrclib(t)
         LyricProvider.BETTER_LYRICS -> fromBetterLyrics(t)
+        LyricProvider.LRC_RED -> fromLrcRed(t)
         LyricProvider.LYRICS_PLUS -> fromLyricsPlus(t)
         LyricProvider.QQ_MUSIC -> fromQq(t)
         LyricProvider.NETEASE -> fromNetease(t)
@@ -128,7 +129,7 @@ object LyricsRepository {
 
     // ------------------------------------------------------------ local folder (SAF tree)
 
-    private fun norm(s: String) = s.lowercase().replace(Regex("[\\\\/:*?\"<>|]"), "").replace(Regex("\\s+"), " ").trim()
+    private fun norm(s: String) = s.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), "")
 
     private fun fromFolder(context: Context, t: Track): Pair<String, String>? {
         val treeStr = Settings.lyricsFolder.value.ifEmpty { return null }
@@ -283,11 +284,11 @@ object LyricsRepository {
 
     private fun mainArtist(t: Track) = t.artist.split(Regex("""[,&/;、]| feat\.? | ft\.? | x """)).first().trim()
 
-    private fun webGet(url: String): String? {
+    private fun webGet(url: String, userAgent: String = "Mozilla/5.0"): String? {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 15000
-        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+        c.setRequestProperty("User-Agent", userAgent)
         return try {
             if (c.responseCode == 200) c.inputStream.use { it.readBytes().decodeToString() } else null
         } finally {
@@ -304,6 +305,28 @@ object LyricsRepository {
     private fun fromBetterLyrics(t: Track): String? {
         val body = webGet("https://lyrics-api.boidu.dev/getLyrics?${songQuery(t)}") ?: return null
         return JSONObject(body).optString("ttml").takeIf { it.contains("<tt") }
+    }
+
+    /** lrc.red: search by title and artist, pick the closest match, then its TTML (word sync). */
+    private fun fromLrcRed(t: Track): String? {
+        val ua = "KuroMix (https://github.com/VxnillaIce/KuroMix)"
+        val title = simplifyTitle(t.title, t.artist)
+        val artist = mainArtist(t)
+        val body = webGet("https://lrc.red/search.json?q=${enc("$title $artist")}", ua) ?: return null
+        val hits = JSONObject(body).optJSONArray("hits") ?: return null
+        val wantTitle = norm(title)
+        val wantArtist = norm(artist)
+        val isrc = (0 until hits.length()).map { hits.getJSONObject(it) }
+            .filter { h ->
+                val ht = norm(h.optString("title"))
+                val ha = norm(h.optString("artist"))
+                ht.isNotEmpty() && (ht == wantTitle || ht.startsWith(wantTitle) || wantTitle.startsWith(ht)) &&
+                    ha.isNotEmpty() && (ha.contains(wantArtist) || wantArtist.contains(ha))
+            }
+            .filter { h -> t.durationMs <= 0 || kotlin.math.abs(h.optDouble("duration", 0.0) * 1000 - t.durationMs) < 4000 }
+            .minByOrNull { h -> if (t.durationMs > 0) kotlin.math.abs(h.optDouble("duration", 0.0) * 1000 - t.durationMs) else 0.0 }
+            ?.optString("isrc")?.takeIf { it.isNotBlank() } ?: return null
+        return webGet("https://lrc.red/s/${enc(isrc)}.ttml", ua)?.takeIf { it.contains("<tt") }
     }
 
     /** QQ Music QRC (word sync) through the same API. */

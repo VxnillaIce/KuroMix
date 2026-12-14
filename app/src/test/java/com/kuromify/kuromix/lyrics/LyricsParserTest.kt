@@ -175,4 +175,27 @@ lines:
         assertEquals("Love Story (Taylor's Version)", LyricsRepository.simplifyTitle("Love Story (Taylor's Version)", "Taylor Swift"))
         assertEquals("Song", LyricsRepository.simplifyTitle("Song (feat. Someone)", "A"))
     }
+
+    @Test
+    fun lrcRedTtmlHasWordsAndTranslations() {
+        val ttml = """<tt xmlns="http://www.w3.org/ns/ttml" xmlns:lrc="http://lrc.red/lyric-ttml-internal" """ +
+            """xmlns:ttm="http://www.w3.org/ns/ttml#metadata" lrc:timing="Word" xml:lang="ja"><head><metadata>""" +
+            """<sourceMetadata xmlns="http://lrc.red/lyric-ttml-internal"><translations>""" +
+            """<translation type="subtitle" xml:lang="en-US"><text for="L1">Stormy night</text></translation>""" +
+            """</translations></sourceMetadata></metadata></head><body dur="3:11.000">""" +
+            """<div begin="26.303" end="32.730"><p begin="26.303" end="27.674" lrc:key="L1" ttm:agent="v1">""" +
+            """<span begin="26.303" end="27.245">嵐の</span> <span begin="27.245" end="27.674">夜</span></p>""" +
+            """</div></body></tt>"""
+        val l = LyricsParser.parse(ttml)!!
+        assertTrue(l.wordSynced)
+        assertEquals(26303L, l.lines[0].startMs)
+        assertEquals(2, l.lines[0].words.size)
+        assertEquals("Stormy night", l.lines[0].translation)
+    }
+
+    @Test
+    fun lyricsfileWithoutLinesIsNoLyrics() {
+        val yaml = listOf("version: '1.0'", "metadata:", "  title: 7 weeks & 3 days", "  artist: emptiness").joinToString("\n")
+        assertEquals(null, LyricsParser.parse(yaml))
+    }
 }

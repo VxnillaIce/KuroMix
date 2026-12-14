@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextLayoutResult
@@ -52,12 +53,27 @@ fun rememberLivePosition(): State<Long> {
     val pb by NowPlaying.playback.collectAsState()
     val offset by Settings.lyricOffsetMs.flow.collectAsState()
     val state = remember { mutableLongStateOf(0L) }
+    val wasPlaying = remember { booleanArrayOf(false) }
     LaunchedEffect(pb, offset) {
-        state.longValue = pb.positionAt() + offset
-        while (pb.playing) withFrameMillis { state.longValue = pb.positionAt() + offset }
+        // The player re-reports its position now and then, a little ahead of or behind our
+        // estimate. Snapping to it makes the highlight stutter, so a small difference is eased out
+        // over EASE_MS instead (a real seek, or a pause, still jumps straight there).
+        val shown = state.longValue
+        val target = pb.positionAt() + offset
+        val err = if (pb.playing && wasPlaying[0] && kotlin.math.abs(shown - target) < MAX_EASE_MS) shown - target else 0L
+        wasPlaying[0] = pb.playing
+        val start = SystemClock.elapsedRealtime()
+        state.longValue = target + err
+        while (pb.playing) withFrameMillis {
+            val left = 1f - ((SystemClock.elapsedRealtime() - start).toFloat() / EASE_MS).coerceIn(0f, 1f)
+            state.longValue = pb.positionAt() + offset + (err * left).toLong()
+        }
     }
     return state
 }
+
+private const val EASE_MS = 600f
+private const val MAX_EASE_MS = 500L
 
 /** A looping clock for previews. */
 @Composable
@@ -117,15 +133,18 @@ fun SungText(
                 }
             }
             clipPath(path) {
-                drawText(
-                    l,
-                    color = sungColor,
-                    shadow = if (glow) Shadow(sungColor.copy(alpha = 0.6f), blurRadius = 16f) else null,
-                )
+                // A blurred text shadow is re-rasterised every frame and was the costliest thing on
+                // the rear screen; a few faint offset copies give a similar soft glow for far less.
+                if (glow) for ((dx, dy) in GLOW_OFFSETS) {
+                    translate(dx, dy) { drawText(l, color = sungColor.copy(alpha = 0.10f)) }
+                }
+                drawText(l, color = sungColor)
             }
         },
     )
 }
+
+private val GLOW_OFFSETS = listOf(-2.5f to 0f, 2.5f to 0f, 0f to -2.5f, 0f to 2.5f)
 
 /** Dark and light colours taken from the cover art, animated when the song changes. */
 @Composable

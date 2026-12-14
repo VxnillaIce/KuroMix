@@ -140,10 +140,6 @@ class MediaListenerService : NotificationListenerService() {
             // a real "previous song", not "restart this one", when the player offers it
             "previous" -> notificationAction(c.packageName, Regex("(?i)previous (item|track|song)"))?.let { runCatching { it.send() } }
                 ?: mediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
-            // Only the session's own custom action: the notification's custom-action buttons are
-            // not safe to press from outside (in BitChord "Favorite" there toggled shuffle).
-            "favorite" -> c.playbackState?.customActions?.firstOrNull(::isFavorite)
-                ?.let { c.transportControls.sendCustomAction(it, it.extras) }
         }
     }
 
@@ -160,18 +156,8 @@ class MediaListenerService : NotificationListenerService() {
             .firstOrNull { title.containsMatchIn(it.title ?: "") }
             ?.actionIntent
 
-    private val favoriteWords = Regex("(?i)fav|like|heart|love|thumb")
-    private val likedWords = Regex("(?i)unfav|unlike|un-like|remove|liked|favou?rited|saved|undo|dislike")
-
-    private fun isFavorite(a: PlaybackState.CustomAction) =
-        favoriteWords.containsMatchIn(a.name ?: "") || favoriteWords.containsMatchIn(a.action ?: "")
-
     private fun publishPlayback() {
         val s = controller?.playbackState
-        NowPlaying.favorite.value = s?.customActions?.firstOrNull(::isFavorite)?.let { a ->
-            val name = a.name?.toString().orEmpty()
-            FavoriteAction(name, likedWords.containsMatchIn(name))
-        }
         NowPlaying.playback.value = if (s == null) Playback() else Playback(
             playing = s.state == PlaybackState.STATE_PLAYING,
             positionMs = s.position,

@@ -43,9 +43,13 @@ fun KaraokeLyrics(
     scale: Float = 1f,
     showRomanization: Boolean = false,
 ) {
-    val active by remember(lyrics) { derivedStateOf { lyrics.indexAt(position.value) } }
+    // State is kept while only the extra lines change (romanization / translation turned on or off):
+    // same timings, same layout, so those lines can fade in place.
+    val timing = remember(lyrics) { lyrics.lines.map { it.startMs } }
+    val current by androidx.compose.runtime.rememberUpdatedState(lyrics)
+    val active by remember(timing) { derivedStateOf { current.indexAt(position.value) } }
     val listState = rememberLazyListState()
-    LaunchedEffect(lyrics, active) {
+    LaunchedEffect(timing, active) {
         if (active >= 0) listState.animateScrollToItem(active)
     }
     BoxWithConstraints(modifier) {
@@ -87,9 +91,9 @@ fun KaraokeLyrics(
                         sungColor = Color(0xFFFFE08A),
                     )
                     val ro = line.romanization
-                    if (showRomanization && !ro.isNullOrBlank()) {
+                    FadingLine(showRomanization, ro) {
                         Text(
-                            ro,
+                            it,
                             color = Color.White.copy(alpha = 0.6f),
                             fontSize = (13 * scale).sp,
                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
@@ -98,9 +102,9 @@ fun KaraokeLyrics(
                         )
                     }
                     val tr = line.translation
-                    if (showTranslation && !tr.isNullOrBlank()) {
+                    FadingLine(showTranslation, tr) {
                         Text(
-                            tr,
+                            it,
                             color = Color.White.copy(alpha = 0.7f),
                             fontSize = (14 * scale).sp,
                             textAlign = TextAlign.Center,

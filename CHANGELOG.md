@@ -16,8 +16,12 @@
 - **Rear music card fully replaced:** tap the lyrics once to fade in the album art, title, artist, back / play-pause / skip (sent as media keys) and a volume bar; tap again to fade them out. The stock player stays hidden even when the rear screen dims (it used to show its art and title through the lyrics). Songs without lyrics show album art, title and artist in the chosen lyric style instead of the stock player, and skips no longer flash the stock player.
 - **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
 - **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
+- **LRC.RED** lyric provider (word sync, song parts, translations), first in the list.
+- Romanization and translation lines fade in and out when turned on or off.
+- Smoother rear lyrics: cheaper glow, a cached background, and position corrections eased in.
+- Instrumentals from LRCLIB no longer show raw Lyricsfile text.
+- **Romanization and translation toggles** in the rear card's controls (also change the app setting).
 - **Previous** in the rear card's controls goes to the previous song even mid-song when the player's notification offers "previous item".
-- **Favourite button** (optional, off by default) using the player's own favourite action; BitChord only accepts that from the lock screen.
 - **Hold to show controls** option for the rear card, so a stray touch does nothing; a bar fades in and fills while you hold.
 - **Provider priority:** reorder providers with up / down arrows, and choose "Best sync first" (word sync, then line sync, then plain lyrics from any provider) or strict list order.
 - **Apple Music style background** remade as a slowly drifting colour gradient from the cover (the rotating cover image left a spinning edge on the left).

@@ -83,7 +83,6 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val translateTo by Settings.translateTo.flow.collectAsState()
     val romanization by Settings.showRomanization.flow.collectAsState()
     val holdControls by Settings.holdForControls.flow.collectAsState()
-    val favoriteBtn by Settings.favoriteButton.flow.collectAsState()
     val folder by Settings.lyricsFolder.flow.collectAsState()
     val offset by Settings.lyricOffsetMs.flow.collectAsState()
     val hideAfter by Settings.hideAfterPauseSec.flow.collectAsState()
@@ -349,13 +348,6 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                             summary = "Latin letters under Korean, Japanese, Chinese, Cyrillic… lines (Google Translate)",
                             checked = romanization,
                             onCheckedChange = { Settings.showRomanization.value = it }
-                        )
-                        SwitchPreference(
-                            title = "Favourite button",
-                            summary = "In the rear card's controls, using the player's own favourite action. " +
-                                "Some players (BitChord) only accept it from the lock screen, so there it does nothing",
-                            checked = favoriteBtn,
-                            onCheckedChange = { Settings.favoriteButton.value = it }
                         )
                         SwitchPreference(
                             title = "Hold to show controls",

@@ -45,7 +45,7 @@ object LyricsController {
                 val s = _state.value
                 val base = baseLyrics ?: return@collectLatest
                 if (s.trackId == null || s.loading) return@collectLatest
-                _state.value = s.copy(lyrics = base)
+                // swap the lyrics once, when the new version is ready, so the view doesn't jump
                 enrich(s.trackId, base, s.source)
             }
         }
@@ -57,7 +57,11 @@ object LyricsController {
     private suspend fun enrich(trackId: String, base: Lyrics, source: String?) {
         val translateTo = Settings.translateTo.value.takeIf { Settings.showTranslation.value && Settings.autoTranslate.value }
         val romanize = Settings.showRomanization.value
-        if (translateTo == null && !romanize) return
+        if (translateTo == null && !romanize) {
+            val s = _state.value
+            if (s.trackId == trackId && s.lyrics !== base) _state.value = s.copy(lyrics = base)
+            return
+        }
         val enriched = withContext(Dispatchers.IO) { LyricsTranslator.enrich(app, trackId, base, translateTo, romanize) }
         if (_state.value.trackId == trackId && enriched !== base) _state.value = LyricsState(trackId, enriched, source, false)
     }

@@ -70,15 +70,19 @@ fun AppleLyrics(
     scale: Float = 1f,
     showRomanization: Boolean = false,
 ) {
-    val active by remember(lyrics) { derivedStateOf { lyrics.indexAt(position.value) } }
+    // State is kept while only the extra lines change (romanization / translation turned on or off):
+    // same timings, same layout, so those lines can fade in place.
+    val timing = remember(lyrics) { lyrics.lines.map { it.startMs } }
+    val current by androidx.compose.runtime.rememberUpdatedState(lyrics)
+    val active by remember(timing) { derivedStateOf { current.indexAt(position.value) } }
     val n = lyrics.lines.size
-    val offsets = remember(lyrics) { List(n) { Animatable(0f) } }
-    val geo = remember(lyrics) { SpringGeometry() }
-    val layoutVersion = remember(lyrics) { mutableIntStateOf(0) }
-    val placed = remember(lyrics) { booleanArrayOf(false) }
+    val offsets = remember(timing) { List(n) { Animatable(0f) } }
+    val geo = remember(timing) { SpringGeometry() }
+    val layoutVersion = remember(timing) { mutableIntStateOf(0) }
+    val placed = remember(timing) { booleanArrayOf(false) }
     val anchor = active.coerceAtLeast(0)
 
-    LaunchedEffect(lyrics, anchor, layoutVersion.intValue) {
+    LaunchedEffect(timing, anchor, layoutVersion.intValue) {
         val tops = geo.tops
         if (tops.size != n || n == 0) return@LaunchedEffect
         val target = tops[anchor] - geo.viewport * 0.3f
@@ -123,7 +127,7 @@ fun AppleLyrics(
                         .blur((min(dist, 4) * 1.3f).dp, BlurredEdgeTreatment.Unbounded),
                     horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
                 ) {
-                    val gap = remember(lyrics, i) { lyrics.interludeBefore(i) }
+                    val gap = remember(timing, i) { lyrics.interludeBefore(i) }
                     val inGap by remember(gap) { derivedStateOf { gap != null && position.value in gap.first until gap.second } }
                     val bgActive by remember(line) {
                         derivedStateOf { line.background && position.value in line.startMs until line.endMs }
@@ -152,9 +156,9 @@ fun AppleLyrics(
                         glow = true,
                     )
                     val ro = line.romanization
-                    if (showRomanization && !ro.isNullOrBlank()) {
+                    FadingLine(showRomanization, ro) {
                         Text(
-                            ro,
+                            it,
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = (14 * scale).sp,
                             fontWeight = FontWeight.Medium,
@@ -164,9 +168,9 @@ fun AppleLyrics(
                         )
                     }
                     val tr = line.translation
-                    if (showTranslation && !tr.isNullOrBlank()) {
+                    FadingLine(showTranslation, tr) {
                         Text(
-                            tr,
+                            it,
                             color = Color.White.copy(alpha = 0.62f),
                             fontSize = (15 * scale).sp,
                             fontWeight = FontWeight.Medium,

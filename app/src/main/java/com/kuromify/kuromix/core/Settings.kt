@@ -73,8 +73,6 @@ object Settings {
     val showRomanization = bool("show_romanization", false)
     /** Rear card: hold (instead of tap) to show the player controls. */
     val holdForControls = bool("hold_for_controls", false)
-    /** Rear card player panel: the player's favourite / like button, when it has one. */
-    val favoriteButton = bool("favorite_button", false)
     val hideAfterPauseSec = int("hide_after_pause", 8)
     val keepRearAwake = bool("keep_rear_awake", true)
     /** Show lyrics inside the rear screen's own music card (needs the LSPosed hook). */
@@ -106,6 +104,15 @@ object Settings {
     fun init(context: Context) {
         sp = context.getSharedPreferences("rear_lyrics", Context.MODE_PRIVATE)
         all.forEach { it.load(sp) }
+        // LRC.RED (added in an update) starts ticked and first, for people who already set their own
+        if (!sp.getBoolean("added_lrc_red_first", false)) {
+            if (sp.contains("lyric_providers")) lyricProviders.value = lyricProviders.value + "LRC_RED"
+            if (sp.contains("lyric_provider_order")) {
+                lyricProviderOrder.value = (listOf("LRC_RED") + lyricProviderOrder.value.split(',')
+                    .map { it.trim() }.filter { it.isNotEmpty() && it != "LRC_RED" }).joinToString(",")
+            }
+            sp.edit { putBoolean("added_lrc_red_first", true) }
+        }
     }
 
     val style: LyricStyle

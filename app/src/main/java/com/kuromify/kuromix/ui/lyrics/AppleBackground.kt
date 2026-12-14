@@ -2,10 +2,6 @@ package com.kuromify.kuromix.ui.lyrics
 
 import android.graphics.Bitmap
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
@@ -15,6 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -34,10 +34,18 @@ import kotlin.math.sin
 @Composable
 fun FlowingArtBackground(art: Bitmap?, colors: Pair<Color, Color>, modifier: Modifier = Modifier) {
     val sw = rememberArtSwatches(art, colors)
-    val t = rememberInfiniteTransition(label = "mesh")
-    // one full, seamless loop every 40 s; every blob uses whole-number multiples of it
-    val phase by t.animateFloat(0f, (2 * PI).toFloat(), infiniteRepeatable(tween(40_000, easing = LinearEasing)), label = "phase")
-    Canvas(modifier) {
+    // One full, seamless loop every 40 s; every blob uses whole-number multiples of it.
+    // The motion is so slow that 20 updates a second look the same as 60, and in between the
+    // cached layer is reused instead of redrawing full-screen gradients every frame.
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            phase = ((android.os.SystemClock.elapsedRealtime() - t0) % LOOP_MS) / LOOP_MS.toFloat() * (2 * PI).toFloat()
+            delay(50)
+        }
+    }
+    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val w = size.width
         val h = size.height
         val r = max(w, h)
@@ -58,6 +66,8 @@ fun FlowingArtBackground(art: Bitmap?, colors: Pair<Color, Color>, modifier: Mod
         drawRect(Color.Black.copy(alpha = 0.25f))
     }
 }
+
+private const val LOOP_MS = 40_000L
 
 private class Blob(
     val color: Int, val x: Float, val y: Float, val ax: Float, val ay: Float,

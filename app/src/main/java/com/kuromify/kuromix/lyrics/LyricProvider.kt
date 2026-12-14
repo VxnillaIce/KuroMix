@@ -5,6 +5,7 @@ package com.kuromify.kuromix.lyrics
  * ones that need an account or only answer their own app).
  */
 enum class LyricProvider(val label: String, val summary: String, val host: String, val defaultOn: Boolean) {
+    LRC_RED("LRC.RED", "Word sync with song parts and translations", "lrc.red", true),
     LRCLIB("LRCLIB", "Line and word sync, community catalogue", "lrclib.net", true),
     BETTER_LYRICS("BetterLyrics (Apple Music)", "Word sync with translations", "lyrics-api.boidu.dev", true),
     LYRICS_PLUS("Lyrics+", "Word sync from Apple Music, Musixmatch, QQ, Deezer", "lyricsplus.binimum.org", true),

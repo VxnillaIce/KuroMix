@@ -34,7 +34,7 @@ object CardBridge {
     const val ACTION_PING = "com.kuromify.kuromix.action.CARD_PING"
     /** Sent by the hook (host → KuroMix) when it starts, or in answer to a ping. */
     const val ACTION_HELLO = "com.kuromify.kuromix.action.CARD_HELLO"
-    /** Rear card -> KuroMix: "previous" or "favorite". */
+    /** Rear card -> KuroMix: "previous", "toggle_romanization", "toggle_translation". */
     const val ACTION_COMMAND = "com.kuromify.kuromix.action.CARD_COMMAND"
 
     /** True once the hook inside the rear-screen app has said hello. */
@@ -62,7 +62,12 @@ object CardBridge {
                 val from = if (android.os.Build.VERSION.SDK_INT >= 34) sentFromPackage else HOST
                 if (from != HOST) return
                 val cmd = i.getStringExtra("cmd") ?: return
-                if (cmd == "favorite" || cmd == "previous") NowPlaying.commandHandler?.invoke(cmd)
+                when (cmd) {
+                    "previous" -> NowPlaying.commandHandler?.invoke(cmd)
+                    // settings live in KuroMix; the new state comes back to the card
+                    "toggle_romanization" -> Settings.showRomanization.value = !Settings.showRomanization.value
+                    "toggle_translation" -> Settings.showTranslation.value = !Settings.showTranslation.value
+                }
             }
         }, IntentFilter(ACTION_COMMAND), Context.RECEIVER_EXPORTED)
 
@@ -73,13 +78,12 @@ object CardBridge {
                 combine(
                     Settings.rearLyricsEnabled.flow, Settings.lyricsInCard.flow, Settings.blackWhenDim.flow,
                     Settings.showRomanization.flow, Settings.holdForControls.flow,
-                    Settings.favoriteButton.flow,
                 ) { a -> a.toList() },
                 combine(Settings.lyricStyle.flow, Settings.showTranslation.flow, Settings.lyricOffsetMs.flow) { a, b, c -> Triple(a, b, c) },
                 NowPlaying.ticker,
             ) { _, _, _, _, _ -> }.collect { sendState() }
         }
-        scope.launch { combine(NowPlaying.playback, NowPlaying.favorite) { _, _ -> }.collect { sendPlayback() } }
+        scope.launch { NowPlaying.playback.collect { sendPlayback() } }
         ping()
     }
 
@@ -106,7 +110,6 @@ object CardBridge {
             putExtra("blackWhenDim", Settings.blackWhenDim.value)
             putExtra("romanization", Settings.showRomanization.value)
             putExtra("holdForControls", Settings.holdForControls.value)
-            putExtra("favoriteButton", Settings.favoriteButton.value)
             putExtra("pkg", t?.packageName); putExtra("title", t?.title); putExtra("artist", t?.artist)
             putExtra("album", t?.album); putExtra("duration", t?.durationMs ?: 0L)
             putExtra("lyricsTrack", ls.trackId); putExtra("source", ls.source); putExtra("loading", ls.loading)
@@ -128,7 +131,6 @@ object CardBridge {
             putExtra("playing", p.playing); putExtra("pos", p.positionMs)
             putExtra("at", if (p.updatedAt > 0) p.updatedAt else SystemClock.elapsedRealtime())
             putExtra("speed", p.speed)
-            NowPlaying.favorite.value?.let { putExtra("favName", it.name); putExtra("favLiked", it.liked) }
         })
     }
 }

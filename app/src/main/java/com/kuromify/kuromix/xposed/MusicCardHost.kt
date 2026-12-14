@@ -42,8 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -165,7 +164,7 @@ object MusicCardHost {
         hello()
     }
 
-    /** Asks KuroMix (which holds the media session) for "previous" or "favorite". */
+    /** Asks KuroMix (which holds the media session) for "previous" or a settings toggle. */
     private fun command(ctx: Context, cmd: String) {
         val i = Intent(CardBridge.ACTION_COMMAND).setPackage(CardBridge.SELF).putExtra("cmd", cmd)
         val target = app ?: ctx
@@ -192,10 +191,7 @@ object MusicCardHost {
                     positionMs = i.getLongExtra("pos", 0),
                     updatedAt = i.getLongExtra("at", SystemClock.elapsedRealtime()),
                     speed = i.getFloatExtra("speed", 1f),
-                ).also {
-                    NowPlaying.favorite.value = i.getStringExtra("favName")
-                        ?.let { n -> com.kuromify.kuromix.media.FavoriteAction(n, i.getBooleanExtra("favLiked", false)) }
-                }
+                )
                 CardBridge.ACTION_STATE -> applyState(i)
             }
         }
@@ -209,7 +205,6 @@ object MusicCardHost {
         Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
         Settings.showRomanization.setLocal(i.getBooleanExtra("romanization", false))
         Settings.holdForControls.setLocal(i.getBooleanExtra("holdForControls", false))
-        Settings.favoriteButton.setLocal(i.getBooleanExtra("favoriteButton", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
             pkg, i.getStringExtra("title").orEmpty(), i.getStringExtra("artist").orEmpty(),
@@ -509,28 +504,28 @@ object MusicCardHost {
                     )
                 }
             }
-            // back / play-pause / skip [favourite]
-            val showFav by Settings.favoriteButton.flow.collectAsState()
-            val fav by NowPlaying.favorite.collectAsState()
-            // players don't say whether the song is already a favourite: flash the heart on a tap
-            var favFlash by remember { androidx.compose.runtime.mutableStateOf(false) }
-            LaunchedEffect(favFlash) { if (favFlash) { delay(1200); favFlash = false } }
+            // romanization, back / play-pause / skip, translation
+            val romanOn by Settings.showRomanization.flow.collectAsState()
+            val transOn by Settings.showTranslation.flow.collectAsState()
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
+                ToggleButton(romanOn, "Romanization", 26.dp, onClick = { command(ctx, "toggle_romanization") }) { tint ->
+                    androidx.compose.material3.Text("Aa", color = tint, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                }
                 ControlButton(Icons.Filled.SkipPrevious, "Previous song", 30.dp) { command(ctx, "previous") }
                 ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 38.dp) {
                     key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
                 }
                 ControlButton(Icons.Filled.SkipNext, "Next", 30.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
-                if (showFav && fav != null) {
-                    val filled = favFlash || fav?.liked == true
-                    ControlButton(if (filled) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", 26.dp) {
-                        favFlash = true
-                        command(ctx, "favorite")
-                    }
+                ToggleButton(transOn, "Translation", 26.dp, onClick = { command(ctx, "toggle_translation") }) { tint ->
+                    androidx.compose.foundation.Image(
+                        Icons.Filled.Translate, null,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint),
+                        modifier = Modifier.size(14.dp),
+                    )
                 }
             }
             // volume
@@ -596,6 +591,30 @@ object MusicCardHost {
                     .background(white),
             )
         }
+    }
+
+    /** Small on/off button: filled white when on. */
+    @androidx.compose.runtime.Composable
+    private fun ToggleButton(
+        on: Boolean,
+        label: String,
+        size: androidx.compose.ui.unit.Dp,
+        onClick: () -> Unit,
+        content: @androidx.compose.runtime.Composable (androidx.compose.ui.graphics.Color) -> Unit,
+    ) {
+        val white = androidx.compose.ui.graphics.Color.White
+        val bg by androidx.compose.animation.animateColorAsState(if (on) white else white.copy(alpha = 0.18f), label = "toggleBg")
+        val fg by androidx.compose.animation.animateColorAsState(
+            if (on) androidx.compose.ui.graphics.Color.Black else white, label = "toggleFg",
+        )
+        Box(
+            Modifier
+                .size(size)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(bg)
+                .clickable(onClickLabel = label, onClick = onClick),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) { content(fg) }
     }
 
     @androidx.compose.runtime.Composable

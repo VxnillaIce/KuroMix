@@ -37,6 +37,11 @@ object LyricsParser {
         if (Regex("""(?m)^lines:\s*$""").containsMatchIn(text) && Regex("""(?m)^\s*-?\s*start_ms:""").containsMatchIn(text)) {
             return LyricFormat.LYRICSFILE
         }
+        // a Lyricsfile with only song details (LRCLIB sends these for instrumentals): no lyrics,
+        // never show the YAML itself
+        if (Regex("""^version:\s*'?[\d.]+'?\s*$""", RegexOption.MULTILINE).containsMatchIn(head.lineSequence().first()) &&
+            Regex("""(?m)^metadata:\s*$""").containsMatchIn(head)
+        ) return LyricFormat.LYRICSFILE
         if (head.startsWith("<?xml") && head.contains("<tt") || head.startsWith("<tt")) return LyricFormat.TTML
         if (text.contains("LyricContent=")) return LyricFormat.QRC
         if (yrcLine.containsMatchIn(text)) {
