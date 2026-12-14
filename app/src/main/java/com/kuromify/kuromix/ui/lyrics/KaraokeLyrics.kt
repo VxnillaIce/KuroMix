@@ -41,6 +41,7 @@ fun KaraokeLyrics(
     showTranslation: Boolean,
     modifier: Modifier = Modifier,
     scale: Float = 1f,
+    showRomanization: Boolean = false,
 ) {
     val active by remember(lyrics) { derivedStateOf { lyrics.indexAt(position.value) } }
     val listState = rememberLazyListState()
@@ -85,6 +86,17 @@ fun KaraokeLyrics(
                         baseColor = Color.White.copy(alpha = 0.55f),
                         sungColor = Color(0xFFFFE08A),
                     )
+                    val ro = line.romanization
+                    if (showRomanization && !ro.isNullOrBlank()) {
+                        Text(
+                            ro,
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = (13 * scale).sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
+                    }
                     val tr = line.translation
                     if (showTranslation && !tr.isNullOrBlank()) {
                         Text(

@@ -56,6 +56,7 @@ data class StageData(
     val ticker: String?,
     val loading: Boolean,
     val showTranslation: Boolean,
+    val showRomanization: Boolean = false,
 )
 
 /** Lyrics for whatever is playing now. */
@@ -82,6 +83,7 @@ fun LiveLyricsStage(
     val ticker by NowPlaying.ticker.collectAsState()
     val tickerOn by Settings.tickerLyrics.flow.collectAsState()
     val showTr by Settings.showTranslation.flow.collectAsState()
+    val showRo by Settings.showRomanization.flow.collectAsState()
     val position = rememberLivePosition()
     val t = track
     val data = StageData(
@@ -93,6 +95,7 @@ fun LiveLyricsStage(
         ticker = if (tickerOn) ticker?.text else null,
         loading = ls.loading,
         showTranslation = showTr,
+        showRomanization = showRo,
     )
     LyricsStage(style, data, position, modifier, scale, embedded, contentInset, blackout, bottomInset)
 }
@@ -143,8 +146,8 @@ fun LyricsStage(
             val lyrics = data.lyrics
             when {
                 lyrics != null && lyrics.synced -> when (style) {
-                    LyricStyle.KARAOKE -> KaraokeLyrics(lyrics, position, data.showTranslation, content, scale)
-                    LyricStyle.APPLE -> AppleLyrics(lyrics, position, data.showTranslation, content, scale)
+                    LyricStyle.KARAOKE -> KaraokeLyrics(lyrics, position, data.showTranslation, content, scale, data.showRomanization)
+                    LyricStyle.APPLE -> AppleLyrics(lyrics, position, data.showTranslation, content, scale, data.showRomanization)
                 }
                 lyrics != null -> PlainLyrics(lyrics, position, data.durationMs, content, scale, style)
                 data.ticker != null -> TickerLyrics(data.ticker, content, scale, style)

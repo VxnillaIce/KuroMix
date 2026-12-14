@@ -66,14 +66,21 @@ object Settings {
     val lyricsFolder = str("lyrics_folder", "")
     val lyricOffsetMs = int("lyric_offset_ms", 0)
     val showTranslation = bool("show_translation", true)
+    /** Translate lyrics that have no translation of their own (Google Translate). */
+    val autoTranslate = bool("auto_translate", false)
+    val translateTo = str("translate_to", java.util.Locale.getDefault().language.ifEmpty { "en" })
+    /** Romanization under lines in other scripts (Google Translate). */
+    val showRomanization = bool("show_romanization", false)
+    /** Rear card: hold (instead of tap) to show the player controls. */
+    val holdForControls = bool("hold_for_controls", false)
     val hideAfterPauseSec = int("hide_after_pause", 8)
     val keepRearAwake = bool("keep_rear_awake", true)
     /** Show lyrics inside the rear screen's own music card (needs the LSPosed hook). */
     val lyricsInCard = bool("lyrics_in_card", true)
     /** Players whose songs get lyrics. Empty = every app with a media session. */
     val lyricsApps = strSet("lyrics_apps", emptySet())
-    /** Second online provider when LRCLIB has nothing. */
-    val neteaseLyrics = bool("netease_lyrics", true)
+    /** Online lyric providers that are ticked ([com.kuromify.kuromix.lyrics.LyricProvider] names). */
+    val lyricProviders = strSet("lyric_providers", com.kuromify.kuromix.lyrics.LyricProvider.defaults)
     /** Rear music card: fade the background to black while the rear screen is dim / in AOD. */
     val blackWhenDim = bool("black_when_dim", false)
 

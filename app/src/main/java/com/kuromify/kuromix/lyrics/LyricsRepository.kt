@@ -8,6 +8,8 @@ import com.kuromify.kuromix.core.Settings
 import com.kuromify.kuromix.media.Track
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.async
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,7 +29,7 @@ object LyricsRepository {
     private const val TAG = "RomiLyrics"
     private const val MISS_TTL_MS = 24L * 3600 * 1000
     /** Bump when the online lookup gets better, so earlier "not found" results are retried. */
-    private const val LOOKUP_VERSION = 3
+    private const val LOOKUP_VERSION = 4
     private val extensions = listOf("ttml", "yml", "yaml", "yrc", "qrc", "lrc", "txt")
 
     suspend fun find(context: Context, track: Track, skipCache: Boolean = false): LyricsResult? =
@@ -42,32 +44,52 @@ object LyricsRepository {
                 return@withContext LyricsParser.parse(local.second)?.let { LyricsResult(it, "Folder: ${local.first}") }
             }
             if (!Settings.onlineLyrics.value || track.title.isBlank()) return@withContext null
-            // Providers in order; a synced result wins, unsynced text is kept as a fallback.
-            val providers = buildList<Pair<String, (Track) -> String?>> {
-                add("LRCLIB" to ::fromLrclib)
-                if (Settings.neteaseLyrics.value) add("NetEase" to ::fromNetease)
-            }
-            var plain: Pair<String, String>? = null
+            // All ticked providers are asked at once. Word sync beats line sync beats plain text;
+            // within a kind, the order of LyricProvider decides.
+            val chosen = LyricProvider.entries.filter { it.name in Settings.lyricProviders.value }
+            if (chosen.isEmpty()) return@withContext null
+            data class Hit(val provider: LyricProvider, val text: String, val lyrics: Lyrics)
             var allAnswered = true
-            for ((name, provider) in providers) {
-                val result = runCatching { provider(track) }.onFailure { Log.w(TAG, "$name: ${it.message}") }
-                if (result.isFailure) allAnswered = false
-                val text = result.getOrNull() ?: continue
-                val parsed = LyricsParser.parse(text) ?: continue
-                if (parsed.synced) {
-                    writeCache(cacheFile, name, text)
-                    return@withContext LyricsResult(parsed, name)
+            val best = coroutineScope {
+                val jobs = chosen.map { p ->
+                    p to async(Dispatchers.IO) {
+                        runCatching { fetch(p, track) }.onFailure { Log.w(TAG, "${p.label}: ${it.message}") }
+                    }
                 }
-                if (plain == null) plain = name to text
+                var line: Hit? = null
+                var plain: Hit? = null
+                for ((p, job) in jobs) {
+                    val r = job.await()
+                    if (r.isFailure) allAnswered = false
+                    val text = r.getOrNull() ?: continue
+                    val parsed = runCatching { LyricsParser.parse(text) }.getOrNull() ?: continue
+                    if (parsed.lines.isEmpty()) continue
+                    val hit = Hit(p, text, parsed)
+                    if (parsed.wordSynced) {
+                        jobs.forEach { it.second.cancel() }
+                        return@coroutineScope hit
+                    }
+                    if (parsed.synced) { if (line == null) line = hit } else if (plain == null) plain = hit
+                }
+                line ?: plain
             }
-            plain?.let { (name, text) ->
-                writeCache(cacheFile, name, text)
-                return@withContext LyricsParser.parse(text)?.let { LyricsResult(it, name) }
+            if (best != null) {
+                writeCache(cacheFile, best.provider.label, best.text)
+                return@withContext LyricsResult(best.lyrics, best.provider.label)
             }
             // only remember a real "not found", not a network error
             if (allAnswered) writeCache(cacheFile, "online", null)
             null
         }
+
+    private fun fetch(p: LyricProvider, t: Track): String? = when (p) {
+        LyricProvider.LRCLIB -> fromLrclib(t)
+        LyricProvider.BETTER_LYRICS -> fromBetterLyrics(t)
+        LyricProvider.LYRICS_PLUS -> fromLyricsPlus(t)
+        LyricProvider.QQ_MUSIC -> fromQq(t)
+        LyricProvider.NETEASE -> fromNetease(t)
+        LyricProvider.KUGOU -> fromKugou(t)
+    }
 
     fun clearCache(context: Context) {
         File(context.cacheDir, "lyrics").deleteRecursively()
@@ -252,5 +274,94 @@ object LyricsRepository {
             ?.lines()?.filterNot { it.trimStart().startsWith("{") }?.joinToString("\n")
             ?.takeIf { it.isNotBlank() }
         return field("yrc") ?: field("lrc")
+    }
+
+    // ------------------------------------------------------------ BitChord's other providers
+
+    private fun mainArtist(t: Track) = t.artist.split(Regex("""[,&/;、]| feat\.? | ft\.? | x """)).first().trim()
+
+    private fun webGet(url: String): String? {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 15000
+        c.setRequestProperty("User-Agent", "Mozilla/5.0")
+        return try {
+            if (c.responseCode == 200) c.inputStream.use { it.readBytes().decodeToString() } else null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun songQuery(t: Track, title: String = "s", artist: String = "a", duration: String = "d"): String {
+        val q = "$title=${enc(simplifyTitle(t.title, t.artist))}&$artist=${enc(mainArtist(t))}"
+        return if (t.durationMs > 0) "$q&$duration=${t.durationMs / 1000}" else q
+    }
+
+    /** Apple Music TTML (word sync, translations) through BetterLyrics' API. */
+    private fun fromBetterLyrics(t: Track): String? {
+        val body = webGet("https://lyrics-api.boidu.dev/getLyrics?${songQuery(t)}") ?: return null
+        return JSONObject(body).optString("ttml").takeIf { it.contains("<tt") }
+    }
+
+    /** QQ Music QRC (word sync) through the same API. */
+    private fun fromQq(t: Track): String? {
+        val body = webGet("https://lyrics-api.boidu.dev/qq/getLyrics?${songQuery(t)}") ?: return null
+        return JSONObject(body).optString("lyrics").takeIf { it.isNotBlank() && it != "null" }
+    }
+
+    /** Lyrics+ (KPoe): JSON with per-syllable timing, turned into enhanced LRC. */
+    private fun fromLyricsPlus(t: Track): String? {
+        val body = webGet("https://lyricsplus.binimum.org/v2/lyrics/get?${songQuery(t, "title", "artist", "duration")}")
+            ?: return null
+        val o = JSONObject(body)
+        val lines = o.optJSONArray("lyrics") ?: return null
+        return lyricsPlusToLrc(lines, o.optString("type"))
+    }
+
+    internal fun lyricsPlusToLrc(lines: JSONArray, type: String): String? {
+        fun stamp(ms: Long): String {
+            val m = ms / 60000
+            val s = ms % 60000 / 1000.0
+            return "%02d:%05.2f".format(java.util.Locale.ROOT, m, s)
+        }
+        val out = StringBuilder()
+        for (i in 0 until lines.length()) {
+            val l = lines.getJSONObject(i)
+            val start = l.optLong("time", -1)
+            if (start < 0) continue
+            val syl = l.optJSONArray("syllabus")
+            val words = (0 until (syl?.length() ?: 0)).map { syl!!.getJSONObject(it) }
+                .filterNot { it.optBoolean("isBackground") }
+            if (type.equals("Word", true) && words.isNotEmpty()) {
+                out.append('[').append(stamp(start)).append(']')
+                var end = start
+                for (w in words) {
+                    val ws = w.optLong("time")
+                    out.append('<').append(stamp(ws)).append('>').append(w.optString("text"))
+                    end = maxOf(end, ws + w.optLong("duration"))
+                }
+                out.append('<').append(stamp(end)).append(">\n")
+            } else {
+                out.append('[').append(stamp(start)).append(']').append(l.optString("text")).append('\n')
+            }
+        }
+        return out.toString().takeIf { it.isNotBlank() }
+    }
+
+    /** Kugou: line-synced LRC, picked by length so live versions are skipped. */
+    private fun fromKugou(t: Track): String? {
+        val keyword = enc("${mainArtist(t)} - ${simplifyTitle(t.title, t.artist)}")
+        val dur = if (t.durationMs > 0) "&duration=${t.durationMs}" else ""
+        val body = webGet("https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=$keyword$dur") ?: return null
+        val cands = JSONObject(body).optJSONArray("candidates") ?: return null
+        val all = (0 until cands.length()).map { cands.getJSONObject(it) }
+        val pick = (if (t.durationMs > 0) all.filter { abs(it.optLong("duration") - t.durationMs) <= 3000 } else all)
+            .firstOrNull() ?: return null
+        val dl = webGet(
+            "https://lyrics.kugou.com/download?ver=1&client=pc&id=${pick.optString("id")}" +
+                "&accesskey=${pick.optString("accesskey")}&fmt=lrc&charset=utf8",
+        ) ?: return null
+        val content = JSONObject(dl).optString("content").takeIf { it.isNotBlank() } ?: return null
+        return String(android.util.Base64.decode(content, android.util.Base64.DEFAULT), Charsets.UTF_8)
     }
 }

@@ -20,6 +20,9 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -102,6 +105,7 @@ object MusicCardHost {
     private const val MUSIC_ELEMENT = "com.miui.maml.elements.MusicControlScreenElement"
     /** How long the card stays KuroMix's while a skip leaves no song. */
     private const val HOLD_MS = 2500L
+    private const val HOLD_TO_SHOW_MS = 1000L
 
     /** True while KuroMix owns the card: the stock player is kept at alpha 0 on every frame. */
     @Volatile
@@ -184,6 +188,8 @@ object MusicCardHost {
         Settings.showTranslation.setLocal(i.getBooleanExtra("translation", true))
         Settings.lyricOffsetMs.setLocal(i.getIntExtra("offset", 0))
         Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
+        Settings.showRomanization.setLocal(i.getBooleanExtra("romanization", false))
+        Settings.holdForControls.setLocal(i.getBooleanExtra("holdForControls", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
             pkg, i.getStringExtra("title").orEmpty(), i.getStringExtra("artist").orEmpty(),
@@ -359,11 +365,28 @@ object MusicCardHost {
             val noRipple = remember { MutableInteractionSource() }
             // Tap once: song info + buttons + volume fade in. Tap again: they fade out.
             var panel by remember { androidx.compose.runtime.mutableStateOf(false) }
+            val holdMode by Settings.holdForControls.flow.collectAsState()
             Box(
                 Modifier
                     .fillMaxSize()
-                    // also keeps taps from reaching the hidden stock player underneath
-                    .clickable(noRipple, null) { panel = !panel },
+                    // also keeps touches from reaching the hidden stock player underneath
+                    .pointerInput(holdMode) {
+                        awaitEachGesture {
+                            awaitFirstDown()
+                            if (!holdMode || panel) {
+                                // tap shows (tap mode) or hides (either mode)
+                                if (waitForUpOrCancellation() != null) panel = !panel
+                            } else {
+                                // hold mode: only a press held for HOLD_TO_SHOW_MS opens the panel
+                                val released = withTimeoutOrNull(HOLD_TO_SHOW_MS) { waitForUpOrCancellation() ?: Unit }
+                                if (released == null) {
+                                    self.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                                    panel = true
+                                    waitForUpOrCancellation()
+                                }
+                            }
+                        }
+                    },
             ) {
                 val lyricsAlpha by androidx.compose.animation.core.animateFloatAsState(
                     if (panel && !dozing.value) 0.15f else 1f, androidx.compose.animation.core.tween(250), label = "lyricsFade",

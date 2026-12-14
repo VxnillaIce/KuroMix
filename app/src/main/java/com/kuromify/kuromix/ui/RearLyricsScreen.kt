@@ -56,6 +56,8 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.preference.CheckboxPreference
+import com.kuromify.kuromix.lyrics.LyricProvider
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import kotlin.math.roundToInt
 
@@ -70,9 +72,13 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     val inCard by Settings.lyricsInCard.flow.collectAsState()
     val host by CardBridge.hostConnected.collectAsState()
     val online by Settings.onlineLyrics.flow.collectAsState()
-    val netease by Settings.neteaseLyrics.flow.collectAsState()
+    val providers by Settings.lyricProviders.flow.collectAsState()
     val ticker by Settings.tickerLyrics.flow.collectAsState()
     val translation by Settings.showTranslation.flow.collectAsState()
+    val autoTranslate by Settings.autoTranslate.flow.collectAsState()
+    val translateTo by Settings.translateTo.flow.collectAsState()
+    val romanization by Settings.showRomanization.flow.collectAsState()
+    val holdControls by Settings.holdForControls.flow.collectAsState()
     val folder by Settings.lyricsFolder.flow.collectAsState()
     val offset by Settings.lyricOffsetMs.flow.collectAsState()
     val hideAfter by Settings.hideAfterPauseSec.flow.collectAsState()
@@ -232,17 +238,23 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                     SmallTitle(text = "SOURCES")
                     Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                         SwitchPreference(
-                            title = "Search online (LRCLIB)",
-                            summary = "Sends song title, artist, album and length to lrclib.net",
+                            title = "Search online",
+                            summary = "Sends song title, artist and length to the providers ticked below",
                             checked = online,
                             onCheckedChange = { Settings.onlineLyrics.value = it }
                         )
-                        SwitchPreference(
-                            title = "Search NetEase Cloud Music",
-                            summary = "When LRCLIB has nothing synced. Sends song title and artist to music.163.com",
-                            checked = netease,
-                            onCheckedChange = { Settings.neteaseLyrics.value = it }
-                        )
+                        if (online) {
+                            LyricProvider.entries.forEach { p ->
+                                CheckboxPreference(
+                                    title = p.label,
+                                    summary = "${p.summary} · ${p.host}",
+                                    checked = p.name in providers,
+                                    onCheckedChange = { on ->
+                                        Settings.lyricProviders.value = if (on) providers + p.name else providers - p.name
+                                    }
+                                )
+                            }
+                        }
                         SwitchPreference(
                             title = "Status-bar lyrics",
                             summary = "Use the live line some players send as a ticker",
@@ -273,9 +285,38 @@ fun RearLyricsScreen(onBack: () -> Unit) {
                     Card(modifier = Modifier.padding(horizontal = 12.dp)) {
                         SwitchPreference(
                             title = "Show translations",
-                            summary = "From LRC pairs, TTML or Apple translations",
+                            summary = "From the lyric source (Apple Music, NetEase, LRC pairs)",
                             checked = translation,
                             onCheckedChange = { Settings.showTranslation.value = it }
+                        )
+                        if (translation) {
+                            SwitchPreference(
+                                title = "Translate when there is none",
+                                summary = "Google Translate. Sends the lyrics to translate.googleapis.com",
+                                checked = autoTranslate,
+                                onCheckedChange = { Settings.autoTranslate.value = it }
+                            )
+                            if (autoTranslate) {
+                                OverlayDropdownPreference(
+                                    title = "Translate to",
+                                    summary = TRANSLATE_LANGUAGES.firstOrNull { it.first == translateTo }?.second ?: translateTo,
+                                    items = TRANSLATE_LANGUAGES.map { it.second },
+                                    selectedIndex = TRANSLATE_LANGUAGES.indexOfFirst { it.first == translateTo }.coerceAtLeast(0),
+                                    onSelectedIndexChange = { Settings.translateTo.value = TRANSLATE_LANGUAGES[it].first }
+                                )
+                            }
+                        }
+                        SwitchPreference(
+                            title = "Romanization",
+                            summary = "Latin letters under Korean, Japanese, Chinese, Cyrillic… lines (Google Translate)",
+                            checked = romanization,
+                            onCheckedChange = { Settings.showRomanization.value = it }
+                        )
+                        SwitchPreference(
+                            title = "Hold to show controls",
+                            summary = "On the rear music card, hold for a second instead of tapping, so a stray touch does nothing",
+                            checked = holdControls,
+                            onCheckedChange = { Settings.holdForControls.value = it }
                         )
                         SliderPreference(
                             title = "Timing offset",
@@ -329,3 +370,10 @@ fun RearLyricsScreen(onBack: () -> Unit) {
     }
 
 }
+
+private val TRANSLATE_LANGUAGES = listOf(
+    "en" to "English", "id" to "Indonesian", "ms" to "Malay", "zh-CN" to "Chinese (Simplified)",
+    "zh-TW" to "Chinese (Traditional)", "ja" to "Japanese", "ko" to "Korean", "th" to "Thai",
+    "vi" to "Vietnamese", "tl" to "Filipino", "es" to "Spanish", "pt" to "Portuguese", "fr" to "French",
+    "de" to "German", "it" to "Italian", "ru" to "Russian", "ar" to "Arabic", "hi" to "Hindi", "tr" to "Turkish",
+)

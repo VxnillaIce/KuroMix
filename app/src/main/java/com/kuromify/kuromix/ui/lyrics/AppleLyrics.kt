@@ -68,6 +68,7 @@ fun AppleLyrics(
     showTranslation: Boolean,
     modifier: Modifier = Modifier,
     scale: Float = 1f,
+    showRomanization: Boolean = false,
 ) {
     val active by remember(lyrics) { derivedStateOf { lyrics.indexAt(position.value) } }
     val n = lyrics.lines.size
@@ -150,6 +151,18 @@ fun AppleLyrics(
                         sungColor = Color.White,
                         glow = true,
                     )
+                    val ro = line.romanization
+                    if (showRomanization && !ro.isNullOrBlank()) {
+                        Text(
+                            ro,
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = (14 * scale).sp,
+                            fontWeight = FontWeight.Medium,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                     val tr = line.translation
                     if (showTranslation && !tr.isNullOrBlank()) {
                         Text(
@@ -160,10 +173,6 @@ fun AppleLyrics(
                             textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                             modifier = Modifier.padding(top = 3.dp),
                         )
-                    }
-                    val ro = line.romanization
-                    if (!ro.isNullOrBlank()) {
-                        Text(ro, color = Color.White.copy(alpha = 0.5f), fontSize = (13 * scale).sp)
                     }
                 }
             }

@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import com.kuromify.kuromix.core.Settings
 
 data class LyricsState(
     val trackId: String? = null,
@@ -32,6 +36,30 @@ object LyricsController {
         scope.launch {
             NowPlaying.track.distinctUntilChangedBy { it?.id }.collectLatest { load(it, false) }
         }
+        // translation / romanization switched: redo the current song's extras
+        scope.launch {
+            combine(
+                Settings.showTranslation.flow, Settings.autoTranslate.flow,
+                Settings.translateTo.flow, Settings.showRomanization.flow,
+            ) { a, b, c, d -> listOf(a, b, c, d) }.drop(1).collectLatest {
+                val s = _state.value
+                val base = baseLyrics ?: return@collectLatest
+                if (s.trackId == null || s.loading) return@collectLatest
+                _state.value = s.copy(lyrics = base)
+                enrich(s.trackId, base, s.source)
+            }
+        }
+    }
+
+    /** Lyrics as found, before translation / romanization were added. */
+    private var baseLyrics: Lyrics? = null
+
+    private suspend fun enrich(trackId: String, base: Lyrics, source: String?) {
+        val translateTo = Settings.translateTo.value.takeIf { Settings.showTranslation.value && Settings.autoTranslate.value }
+        val romanize = Settings.showRomanization.value
+        if (translateTo == null && !romanize) return
+        val enriched = withContext(Dispatchers.IO) { LyricsTranslator.enrich(app, trackId, base, translateTo, romanize) }
+        if (_state.value.trackId == trackId && enriched !== base) _state.value = LyricsState(trackId, enriched, source, false)
     }
 
     /** Used inside the rear-screen app: state comes from KuroMix over a broadcast. */
@@ -48,8 +76,11 @@ object LyricsController {
             _state.value = LyricsState()
             return
         }
+        baseLyrics = null
         _state.value = LyricsState(trackId = track.id, loading = true)
         val r = LyricsRepository.find(app, track, skipCache)
+        baseLyrics = r?.lyrics
         _state.value = LyricsState(track.id, r?.lyrics, r?.source, false)
+        r?.lyrics?.let { enrich(track.id, it, r.source) }
     }
 }
