@@ -7,7 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,6 +75,7 @@ class RearActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun RearScreen() {
         val mode by RearController.mode.collectAsState()
@@ -100,7 +102,13 @@ class RearActivity : ComponentActivity() {
                 RearMode.CODE -> code?.let { c ->
                     RearCodeView(
                         c, inset, flipped,
-                        Modifier.fillMaxSize().clickable(noRipple, null) { CodeState.dismissCurrent() },
+                        // A tap does nothing (the scanner or a finger may touch it while scanning);
+                        // a long press closes it. It also closes by itself once it leaves the main screen.
+                        Modifier.fillMaxSize().combinedClickable(
+                            interactionSource = noRipple, indication = null,
+                            onLongClick = { CodeState.dismissCurrent() },
+                            onClick = {},
+                        ),
                     )
                 }
                 RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize().then(pad))

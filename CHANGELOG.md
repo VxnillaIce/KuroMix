@@ -17,7 +17,7 @@
 - **Multiple lyric providers** (tick any in Sources): LRCLIB, BetterLyrics (Apple Music TTML), Lyrics+, QQ Music, NetEase Cloud Music, Kugou. All ticked ones are asked at once; word sync beats line sync beats plain text.
 - **Romanization** and **translate when there is none** (Google Translate, choice of language), shown under each line in both styles.
 - **Code Mirror:** the rear code closes by itself as soon as it's no longer on the main screen (2 scans, or the main screen turning off).
-- **Code Mirror:** new rear layout. A gradient in the app's icon colours fills the whole screen, behind the camera too; the app's icon and name sit small at the top left beside the camera; the code fills the rest on a white rounded square. The code-type label is gone.
+- **Code Mirror:** new rear layout. A gradient in the app's icon colours fills the whole screen, behind the camera too; the app's icon and name sit small at the top left beside the camera; the code fills the rest on a white rounded square. The code-type label is gone. A tap on the rear code no longer closes it (press and hold instead).
 - **LRC.RED** lyric provider (word sync, song parts, translations), first in the list.
 - Romanization and translation lines fade in and out when turned on or off.
 - Smoother rear lyrics: cheaper glow, a cached background, and position corrections eased in.
