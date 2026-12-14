@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.view.KeyEvent
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
@@ -50,6 +51,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         NowPlaying.listenerConnected.value = true
+        NowPlaying.commandHandler = { cmd -> main.post { runCommand(cmd) } }
         val msm = getSystemService(MediaSessionManager::class.java)
         sessions = msm
         try {
@@ -68,6 +70,7 @@ class MediaListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         NowPlaying.listenerConnected.value = false
+        NowPlaying.commandHandler = null
         appsJob?.cancel()
         sessions?.removeOnActiveSessionsChangedListener(sessionsListener)
         controller?.unregisterCallback(callback)
@@ -131,8 +134,52 @@ class MediaListenerService : NotificationListenerService() {
         NowPlaying.track.value = if (old?.id == t.id && t.art == null) t.copy(art = old.art) else t
     }
 
+    private fun runCommand(cmd: String) {
+        val c = controller ?: return
+        when (cmd) {
+            "restart" -> {
+                c.transportControls.seekTo(0)
+                // Some players (BitChord) ignore seeks from other apps; their "previous" restarts
+                // the song once it is a few seconds in, so fall back to that.
+                main.postDelayed({
+                    if ((c.playbackState?.position ?: 0L) > 2500) mediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                }, 500)
+            }
+            // a real "previous song", not "restart this one", when the player offers it
+            "previous" -> notificationAction(c.packageName, Regex("(?i)previous (item|track|song)"))?.let { runCatching { it.send() } }
+                ?: mediaKey(c, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            // Only the session's own custom action: the notification's custom-action buttons are
+            // not safe to press from outside (in BitChord "Favorite" there toggled shuffle).
+            "favorite" -> c.playbackState?.customActions?.firstOrNull(::isFavorite)
+                ?.let { c.transportControls.sendCustomAction(it, it.extras) }
+        }
+    }
+
+    private fun mediaKey(c: MediaController, code: Int) {
+        c.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        c.dispatchMediaButtonEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+
+    /** A button on the player's own media notification (what the lock screen presses). */
+    private fun notificationAction(pkg: String, title: Regex): android.app.PendingIntent? =
+        runCatching { activeNotifications }.getOrNull().orEmpty()
+            .filter { it.packageName == pkg }
+            .flatMap { it.notification.actions.orEmpty().toList() }
+            .firstOrNull { title.containsMatchIn(it.title ?: "") }
+            ?.actionIntent
+
+    private val favoriteWords = Regex("(?i)fav|like|heart|love|thumb")
+    private val likedWords = Regex("(?i)unfav|unlike|un-like|remove|liked|favou?rited|saved|undo|dislike")
+
+    private fun isFavorite(a: PlaybackState.CustomAction) =
+        favoriteWords.containsMatchIn(a.name ?: "") || favoriteWords.containsMatchIn(a.action ?: "")
+
     private fun publishPlayback() {
         val s = controller?.playbackState
+        NowPlaying.favorite.value = s?.customActions?.firstOrNull(::isFavorite)?.let { a ->
+            val name = a.name?.toString().orEmpty()
+            FavoriteAction(name, likedWords.containsMatchIn(name))
+        }
         NowPlaying.playback.value = if (s == null) Playback() else Playback(
             playing = s.state == PlaybackState.STATE_PLAYING,
             positionMs = s.position,

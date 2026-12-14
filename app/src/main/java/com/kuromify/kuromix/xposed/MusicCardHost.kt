@@ -42,6 +42,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -163,6 +166,20 @@ object MusicCardHost {
         hello()
     }
 
+    /** Asks KuroMix (which holds the media session) to restart the song or press favourite. */
+    private fun command(ctx: Context, cmd: String) {
+        val i = Intent(CardBridge.ACTION_COMMAND).setPackage(CardBridge.SELF).putExtra("cmd", cmd)
+        val target = app ?: ctx
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                val opts = android.app.BroadcastOptions.makeBasic().apply { setShareIdentityEnabled(true) }
+                target.sendBroadcast(i, null, opts.toBundle())
+            } else {
+                target.sendBroadcast(i)
+            }
+        }.onFailure { android.util.Log.w("KuroMixCard", "command $cmd failed", it) }
+    }
+
     private fun hello() {
         app?.sendBroadcast(Intent(CardBridge.ACTION_HELLO).setPackage(CardBridge.SELF))
     }
@@ -176,7 +193,10 @@ object MusicCardHost {
                     positionMs = i.getLongExtra("pos", 0),
                     updatedAt = i.getLongExtra("at", SystemClock.elapsedRealtime()),
                     speed = i.getFloatExtra("speed", 1f),
-                )
+                ).also {
+                    NowPlaying.favorite.value = i.getStringExtra("favName")
+                        ?.let { n -> com.kuromify.kuromix.media.FavoriteAction(n, i.getBooleanExtra("favLiked", false)) }
+                }
                 CardBridge.ACTION_STATE -> applyState(i)
             }
         }
@@ -190,6 +210,8 @@ object MusicCardHost {
         Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
         Settings.showRomanization.setLocal(i.getBooleanExtra("romanization", false))
         Settings.holdForControls.setLocal(i.getBooleanExtra("holdForControls", false))
+        Settings.restartButton.setLocal(i.getBooleanExtra("restartButton", true))
+        Settings.favoriteButton.setLocal(i.getBooleanExtra("favoriteButton", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
             pkg, i.getStringExtra("title").orEmpty(), i.getStringExtra("artist").orEmpty(),
@@ -489,17 +511,31 @@ object MusicCardHost {
                     )
                 }
             }
-            // back / play-pause / skip
+            // [restart] back / play-pause / skip [favourite]
+            val showRestart by Settings.restartButton.flow.collectAsState()
+            val showFav by Settings.favoriteButton.flow.collectAsState()
+            val fav by NowPlaying.favorite.collectAsState()
+            // players don't say whether the song is already a favourite: flash the heart on a tap
+            var favFlash by remember { androidx.compose.runtime.mutableStateOf(false) }
+            LaunchedEffect(favFlash) { if (favFlash) { delay(1200); favFlash = false } }
             androidx.compose.foundation.layout.Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                ControlButton(Icons.Filled.SkipPrevious, "Previous", 34.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-                ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 42.dp) {
+                if (showRestart) ControlButton(Icons.Filled.Replay, "Play from the start", 26.dp) { command(ctx, "restart") }
+                ControlButton(Icons.Filled.SkipPrevious, "Previous song", 30.dp) { command(ctx, "previous") }
+                ControlButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Play/pause", 38.dp) {
                     key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
                 }
-                ControlButton(Icons.Filled.SkipNext, "Next", 34.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
+                ControlButton(Icons.Filled.SkipNext, "Next", 30.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
+                if (showFav && fav != null) {
+                    val filled = favFlash || fav?.liked == true
+                    ControlButton(if (filled) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", 26.dp) {
+                        favFlash = true
+                        command(ctx, "favorite")
+                    }
+                }
             }
             // volume
             androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
