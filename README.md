@@ -75,3 +75,9 @@ KuroMix is a powerful system modification tool. Use it at your own risk. The dev
 ## 🔗 Automation
 
 `kuromix://lyrics/show`, `kuromix://lyrics/hide`, `kuromix://lyrics/reload`, `kuromix://close`, `kuromix://code?text=…&format=QR_CODE` (any ZXing format name).
+
+## 🏷️ Versioning
+
+The version lives in [`version.properties`](version.properties). Raise `versionCode` by 1 (and change `versionName` when you like) in the commit you want to ship; every build, the APK file name and the Telegram post use those values. Android won't install a lower `versionCode` over a higher one.
+
+To build once with another version, run the **Build APK** workflow by hand (Actions → Build APK → Run workflow) and fill in its version fields. Pushing a tag such as `v1.2.0` builds a GitHub release named `1.2.0`.

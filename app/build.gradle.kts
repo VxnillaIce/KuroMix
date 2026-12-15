@@ -1,12 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization") version "2.4.20"
 }
 
-val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: 1
-val commitSha = System.getenv("APP_COMMIT_SHA")?.take(7)
-val releaseTag = System.getenv("APP_RELEASE_TAG")?.takeIf { it.isNotBlank() }
+// The version lives in version.properties at the repo root. CI can override it
+// (manual run inputs or a release tag) through APP_VERSION_NAME / APP_VERSION_CODE.
+val versionProps = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val appVersionCode = System.getenv("APP_VERSION_CODE")?.takeIf { it.isNotBlank() }?.toInt()
+    ?: versionProps.getProperty("versionCode").trim().toInt()
+val appVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
+    ?: versionProps.getProperty("versionName").trim()
 
 android {
     namespace = "com.kuromify.kuromix"
@@ -16,10 +24,8 @@ android {
         applicationId = "com.kuromify.kuromix"
         minSdk = 33
         targetSdk = 37
-        versionCode = ciVersionCode
-        versionName = releaseTag
-                ?: commitSha?.let { "1.0.0-ULTRA-$it" }
-                        ?: "0.1.4"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     buildFeatures {

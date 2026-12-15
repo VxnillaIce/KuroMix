@@ -8,6 +8,15 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name for this run only (blank = version.properties)'
+        required: false
+        default: ''
+      version_code:
+        description: 'Version code for this run only (blank = version.properties)'
+        required: false
+        default: ''
 
 jobs:
   build:
@@ -17,8 +26,30 @@ jobs:
     permissions:
       contents: write
 
+    outputs:
+      version_name: ${{ steps.version.outputs.name }}
+      version_code: ${{ steps.version.outputs.code }}
+
     steps:
       - uses: actions/checkout@v5
+
+      # The version comes from version.properties. A manual run can override it
+      # with its inputs, and a release tag (e.g. v1.2.0) sets the version name.
+      - name: Read version
+        id: version
+        env:
+          INPUT_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_CODE: ${{ github.event.inputs.version_code }}
+        run: |
+          prop() { grep -E "^$1=" version.properties | head -n1 | cut -d= -f2- | tr -d '[:space:]'; }
+          NAME="${INPUT_NAME:-$(prop versionName)}"
+          CODE="${INPUT_CODE:-$(prop versionCode)}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then NAME="${GITHUB_REF_NAME#v}"; fi
+          if ! [[ "$CODE" =~ ^[0-9]+$ ]]; then echo "::error::versionCode must be a number, got '$CODE'"; exit 1; fi
+          if [[ -z "$NAME" ]]; then echo "::error::versionName is empty"; exit 1; fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "Building KuroMix $NAME ($CODE)" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v5
         with:
@@ -59,20 +90,15 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          APP_VERSION_CODE: ${{ github.run_number }}
-          APP_COMMIT_SHA: ${{ github.sha }}
-          APP_RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          APP_VERSION_NAME: ${{ steps.version.outputs.name }}
+          APP_VERSION_CODE: ${{ steps.version.outputs.code }}
         run: gradle assembleDebug assembleRelease
 
       - name: Rename APKs
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            VERSION_NAME="${GITHUB_REF_NAME}"
-          else
-            VERSION_NAME="1.0.0-ULTRA-${GITHUB_SHA::7}"
-          fi
-
-          VERSION_CODE="${{ github.run_number }}"
 
           mv "app/build/outputs/apk/debug/app-debug.apk" \
              "app/build/outputs/apk/debug/KuroMix_${VERSION_NAME}(${VERSION_CODE})-debug.apk"
@@ -117,6 +143,8 @@ jobs:
           COMMIT_AUTHOR: ${{ github.event.head_commit.author.name }}
           COMMIT_URL: https://github.com/${{ github.repository }}/commit/${{ github.sha }}
           BRANCH_NAME: ${{ github.ref_name }}
+          VERSION_NAME: ${{ needs.build.outputs.version_name }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
 
         run: |
           APK_PATH=$(find release-apk -name "*.apk" | head -n1)
@@ -126,8 +154,8 @@ jobs:
 
           SAFE_MESSAGE=$(printf '%s' "$RAW_MESSAGE" | tr -d '`')
 
-          CAPTION=$(printf 'New push to GitHub\n\x60\x60\x60Branch:\n%s\x60\x60\x60\n\x60\x60\x60Commits:\n%s\x60\x60\x60by %s\n[Commit](%s)' \
-            "$BRANCH_NAME" "$SAFE_MESSAGE" "$AUTHOR" "$COMMIT_URL")
+          CAPTION=$(printf 'New push to GitHub\n\x60\x60\x60Version:\n%s (%s)\x60\x60\x60\n\x60\x60\x60Branch:\n%s\x60\x60\x60\n\x60\x60\x60Commits:\n%s\x60\x60\x60by %s\n[Commit](%s)' \
+            "$VERSION_NAME" "$VERSION_CODE" "$BRANCH_NAME" "$SAFE_MESSAGE" "$AUTHOR" "$COMMIT_URL")
 
           curl -F "chat_id=${TELEGRAM_CHAT_ID}" \
                -F "document=@${APK_PATH}" \

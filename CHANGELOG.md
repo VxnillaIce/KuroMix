@@ -33,6 +33,7 @@
 
 ### Changed
 
+- **Versioning:** the app version now comes from `version.properties` (`versionName`, `versionCode`) instead of `1.0.0-ULTRA-<commit>` and the CI run number. CI builds, APK names and the Telegram post all use it; a manual workflow run can override it for that run, and a `v1.2.0` tag sets the name to `1.2.0`.
 - **Rear Screen Mirroring** moved from the dashboard to **Settings → Enable Mirroring**. The Quick Cast tab only shows while it is on.
 
 ### Removed
