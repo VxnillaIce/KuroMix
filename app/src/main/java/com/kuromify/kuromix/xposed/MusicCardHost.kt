@@ -105,6 +105,7 @@ object MusicCardHost {
     private const val MAML_VIEW = "com.miui.maml.component.MamlView"
     private const val MUSIC_ELEMENT = "com.miui.maml.elements.MusicControlScreenElement"
     /** How long the card stays KuroMix's while a skip leaves no song. */
+    private const val PENDING_MS = 3_000L
     private const val HOLD_MS = 2500L
     private const val HOLD_TO_SHOW_MS = 1000L
 
@@ -165,8 +166,9 @@ object MusicCardHost {
     }
 
     /** Asks KuroMix (which holds the media session) for "previous" or a settings toggle. */
-    private fun command(ctx: Context, cmd: String) {
+    private fun command(ctx: Context, cmd: String, value: Boolean? = null) {
         val i = Intent(CardBridge.ACTION_COMMAND).setPackage(CardBridge.SELF).putExtra("cmd", cmd)
+        if (value != null) i.putExtra("value", value)
         val target = app ?: ctx
         runCatching {
             if (android.os.Build.VERSION.SDK_INT >= 34) {
@@ -200,10 +202,10 @@ object MusicCardHost {
     private fun applyState(i: Intent) {
         enabled.value = i.getBooleanExtra("enabled", false)
         Settings.lyricStyle.setLocal(i.getStringExtra("style") ?: LyricStyle.KARAOKE.name)
-        Settings.showTranslation.setLocal(i.getBooleanExtra("translation", true))
+        Settings.showTranslation.setLocal(incoming(pendingTrans, i.getBooleanExtra("translation", true)))
         Settings.lyricOffsetMs.setLocal(i.getIntExtra("offset", 0))
         Settings.blackWhenDim.setLocal(i.getBooleanExtra("blackWhenDim", false))
-        Settings.showRomanization.setLocal(i.getBooleanExtra("romanization", false))
+        Settings.showRomanization.setLocal(incoming(pendingRoman, i.getBooleanExtra("romanization", false)))
         Settings.holdForControls.setLocal(i.getBooleanExtra("holdForControls", false))
         val pkg = i.getStringExtra("pkg")
         val track = if (pkg == null) null else Track(
@@ -226,6 +228,22 @@ object MusicCardHost {
     }
 
     private var lastJsonLength = -1
+
+    // A toggle tapped on the card shows at once. State broadcasts that KuroMix sent before it
+    // saw the tap still carry the old value, so ignore those for a moment.
+    private class Pending(val value: Boolean, val until: Long)
+    private var pendingRoman: Pending? = null
+    private var pendingTrans: Pending? = null
+
+    private fun setToggle(ctx: Context, roman: Boolean, value: Boolean) {
+        val p = Pending(value, SystemClock.elapsedRealtime() + PENDING_MS)
+        if (roman) { pendingRoman = p; Settings.showRomanization.setLocal(value); command(ctx, "set_romanization", value) }
+        else { pendingTrans = p; Settings.showTranslation.setLocal(value); command(ctx, "set_translation", value) }
+    }
+
+    /** The value from KuroMix, unless a tap on the card is newer than it. */
+    private fun incoming(pending: Pending?, value: Boolean): Boolean =
+        if (pending != null && SystemClock.elapsedRealtime() < pending.until && value != pending.value) pending.value else value
     private var cameraInsetPx = 0
 
     // ------------------------------------------------------------------ overlay
@@ -512,7 +530,7 @@ object MusicCardHost {
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
-                ToggleButton(romanOn, "Romanization", 26.dp, onClick = { command(ctx, "toggle_romanization") }) { tint ->
+                ToggleButton(romanOn, "Romanization", 26.dp, onClick = { setToggle(ctx, roman = true, value = !romanOn) }) { tint ->
                     androidx.compose.material3.Text("Aa", color = tint, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
                 ControlButton(Icons.Filled.SkipPrevious, "Previous song", 30.dp) { command(ctx, "previous") }
@@ -520,7 +538,7 @@ object MusicCardHost {
                     key(if (playing) android.view.KeyEvent.KEYCODE_MEDIA_PAUSE else android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
                 }
                 ControlButton(Icons.Filled.SkipNext, "Next", 30.dp) { key(android.view.KeyEvent.KEYCODE_MEDIA_NEXT) }
-                ToggleButton(transOn, "Translation", 26.dp, onClick = { command(ctx, "toggle_translation") }) { tint ->
+                ToggleButton(transOn, "Translation", 26.dp, onClick = { setToggle(ctx, roman = false, value = !transOn) }) { tint ->
                     androidx.compose.foundation.Image(
                         Icons.Filled.Translate, null,
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint),

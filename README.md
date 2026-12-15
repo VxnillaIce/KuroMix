@@ -78,6 +78,18 @@ KuroMix is a powerful system modification tool. Use it at your own risk. The dev
 
 ## 🏷️ Versioning
 
-The version lives in [`version.properties`](version.properties). Raise `versionCode` by 1 (and change `versionName` when you like) in the commit you want to ship; every build, the APK file name and the Telegram post use those values. Android won't install a lower `versionCode` over a higher one.
+The version lives in [`version.properties`](version.properties). Every push to master builds the APKs, but only a push that raises `versionCode` is posted to Telegram; raise it by 1 (and change `versionName` when you like) in the commit you want to ship. A push that lowers `versionCode` fails, because Android won't install a lower one over a higher one.
 
 To build once with another version, run the **Build APK** workflow by hand (Actions → Build APK → Run workflow) and fill in its version fields. Pushing a tag such as `v1.2.0` builds a GitHub release named `1.2.0`.
+
+### Install a build without Telegram
+
+With the phone connected over adb and the [GitHub CLI](https://cli.github.com) logged in:
+
+```sh
+scripts/install-latest.sh            # newest master build
+scripts/install-latest.sh --debug    # its debug APK
+scripts/install-latest.sh <run id>   # a specific Actions run
+```
+
+It downloads the APK from GitHub Actions (same signing key as the Telegram builds) and installs it with `adb install -r`.

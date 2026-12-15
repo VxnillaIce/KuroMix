@@ -33,6 +33,9 @@
 
 ### Changed
 
+- **Telegram posts only new versions:** pushes that don't raise `versionCode` still build but aren't posted; a lower `versionCode` fails the build. `scripts/install-latest.sh` installs the newest CI build over adb.
+- **Rear card toggles:** Aa / Translate change at once on the card and send the value shown, so a quick second tap is no longer lost.
+- **Code Mirror:** opening KuroMix's own screen counts as leaving the watched app, so the rear code closes at once.
 - **Versioning:** the app version now comes from `version.properties` (`versionName`, `versionCode`) instead of `1.0.0-ULTRA-<commit>` and the CI run number. CI builds, APK names and the Telegram post all use it; a manual workflow run can override it for that run, and a `v1.2.0` tag sets the name to `1.2.0`.
 - **Rear Screen Mirroring** moved from the dashboard to **Settings → Enable Mirroring**. The Quick Cast tab only shows while it is on.
 
