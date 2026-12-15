@@ -152,13 +152,23 @@ jobs:
           RAW_MESSAGE="${COMMIT_MESSAGE:-Manual trigger}"
           AUTHOR="${COMMIT_AUTHOR:-${{ github.actor }}}"
 
-          SAFE_MESSAGE=$(printf '%s' "$RAW_MESSAGE" | tr -d '`')
+          # HTML captions only need &, < and > escaped; Markdown broke on commit text.
+          esc() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+          # Telegram captions are limited to 1024 characters.
+          MESSAGE=$(printf '%s' "$RAW_MESSAGE" | head -c 700)
+          [[ ${#RAW_MESSAGE} -gt 700 ]] && MESSAGE="${MESSAGE}…"
 
-          CAPTION=$(printf 'New push to GitHub\n\x60\x60\x60Version:\n%s (%s)\x60\x60\x60\n\x60\x60\x60Branch:\n%s\x60\x60\x60\n\x60\x60\x60Commits:\n%s\x60\x60\x60by %s\n[Commit](%s)' \
-            "$VERSION_NAME" "$VERSION_CODE" "$BRANCH_NAME" "$SAFE_MESSAGE" "$AUTHOR" "$COMMIT_URL")
+          CAPTION=$(printf 'New push to GitHub\n<pre><code class="language-Version">%s (%s)</code></pre>\n<pre><code class="language-Branch">%s</code></pre>\n<pre><code class="language-Commits">%s</code></pre>by %s\n<a href="%s">Commit</a>' \
+            "$(esc "$VERSION_NAME")" "$(esc "$VERSION_CODE")" "$(esc "$BRANCH_NAME")" "$(esc "$MESSAGE")" "$(esc "$AUTHOR")" "$COMMIT_URL")
 
-          curl -F "chat_id=${TELEGRAM_CHAT_ID}" \
+          RESPONSE=$(curl -sS --form-string "chat_id=${TELEGRAM_CHAT_ID}" \
                -F "document=@${APK_PATH}" \
-               -F "parse_mode=Markdown" \
-               -F "caption=${CAPTION}" \
-               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
+               --form-string "parse_mode=HTML" \
+               --form-string "caption=${CAPTION}" \
+               "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument")
+          echo "$RESPONSE" | head -c 400; echo
+          # curl succeeds even when Telegram refuses the post: fail the step then.
+          if ! printf '%s' "$RESPONSE" | grep -q '"ok":true'; then
+            echo "::error::Telegram rejected the post"
+            exit 1
+          fi
