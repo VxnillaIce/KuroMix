@@ -29,13 +29,14 @@ class CodeDetectorService : AccessibilityService() {
         /** Scans in a row without the code before the rear screen closes it (a refreshing code can blank out once). */
         const val GONE_AFTER = 2
         const val CAPTURE_TIMEOUT_MS = 1500L
+        const val MAIN_ACTIVITY = "com.kuromify.kuromix.ui.MainActivity"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var loop: Job? = null
     private var foreground: String? = null
 
-    /** Windows from these never count as "left the app" (shade, keyboard, ourselves). */
+    /** Windows from these never count as "left the app" (shade, keyboard, KuroMix's own pop-ups). */
     private val transparentPackages by lazy {
         setOf(packageName, "com.android.systemui", "android", "com.miui.securitycenter")
     }
@@ -60,7 +61,9 @@ class CodeDetectorService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         if (event.displayId != Display.DEFAULT_DISPLAY) return
         val pkg = event.packageName?.toString() ?: return
-        if (pkg in transparentPackages || isInputMethod(pkg)) return
+        // KuroMix's own settings screen is a real app switch; its share / link pop-ups are not
+        val ownScreen = pkg == packageName && event.className?.toString() == MAIN_ACTIVITY
+        if (!ownScreen && (pkg in transparentPackages || isInputMethod(pkg))) return
         if (pkg == foreground) return
         foreground = pkg
         evaluate()

@@ -17,6 +17,10 @@ on:
         description: 'Version code for this run only (blank = version.properties)'
         required: false
         default: ''
+      telegram:
+        description: 'Post the APK to Telegram'
+        type: boolean
+        default: true
 
 jobs:
   build:
@@ -29,17 +33,24 @@ jobs:
     outputs:
       version_name: ${{ steps.version.outputs.name }}
       version_code: ${{ steps.version.outputs.code }}
+      post: ${{ steps.version.outputs.post }}
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # to compare version.properties with the previous push
 
       # The version comes from version.properties. A manual run can override it
       # with its inputs, and a release tag (e.g. v1.2.0) sets the version name.
+      # A push to a branch is posted to Telegram only when versionCode went up;
+      # a lower versionCode than before fails the build.
       - name: Read version
         id: version
         env:
           INPUT_NAME: ${{ github.event.inputs.version_name }}
           INPUT_CODE: ${{ github.event.inputs.version_code }}
+          INPUT_TELEGRAM: ${{ github.event.inputs.telegram }}
+          BEFORE: ${{ github.event.before }}
         run: |
           prop() { grep -E "^$1=" version.properties | head -n1 | cut -d= -f2- | tr -d '[:space:]'; }
           NAME="${INPUT_NAME:-$(prop versionName)}"
@@ -47,9 +58,36 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then NAME="${GITHUB_REF_NAME#v}"; fi
           if ! [[ "$CODE" =~ ^[0-9]+$ ]]; then echo "::error::versionCode must be a number, got '$CODE'"; exit 1; fi
           if [[ -z "$NAME" ]]; then echo "::error::versionName is empty"; exit 1; fi
+
+          POST=true
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            POST="${INPUT_TELEGRAM:-true}"
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == refs/heads/* ]]; then
+            PREV=""
+            if [[ -n "$BEFORE" && ! "$BEFORE" =~ ^0+$ ]] && git cat-file -e "$BEFORE:version.properties" 2>/dev/null; then
+              PREV=$(git show "$BEFORE:version.properties" | grep -E '^versionCode=' | head -n1 | cut -d= -f2- | tr -d '[:space:]')
+            fi
+            if [[ "$PREV" =~ ^[0-9]+$ ]]; then
+              if (( CODE < PREV )); then
+                echo "::error::versionCode went down from $PREV to $CODE. Android won't install it over $PREV."
+                exit 1
+              elif (( CODE == PREV )); then
+                POST=false
+                CHANGED=$(git diff --name-only "$BEFORE" HEAD -- app | head -n1)
+                if [[ -n "$CHANGED" ]]; then
+                  echo "::warning::App code changed but versionCode is still $CODE: built, not posted to Telegram. Raise versionCode in version.properties to post it."
+                fi
+              fi
+            fi
+          fi
+
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
-          echo "Building KuroMix $NAME ($CODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "post=$POST" >> "$GITHUB_OUTPUT"
+          {
+            echo "Building KuroMix $NAME ($CODE)"
+            if [[ "$POST" == true ]]; then echo "Posting to Telegram."; else echo "Not posting to Telegram (versionCode unchanged or turned off)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/setup-java@v5
         with:
@@ -127,6 +165,7 @@ jobs:
   notify_telegram:
     name: Push to Telegram Channel
     needs: build
+    if: needs.build.outputs.post == 'true'
     runs-on: ubuntu-latest
 
     steps:

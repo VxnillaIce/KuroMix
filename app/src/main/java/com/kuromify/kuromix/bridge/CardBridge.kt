@@ -34,7 +34,7 @@ object CardBridge {
     const val ACTION_PING = "com.kuromify.kuromix.action.CARD_PING"
     /** Sent by the hook (host → KuroMix) when it starts, or in answer to a ping. */
     const val ACTION_HELLO = "com.kuromify.kuromix.action.CARD_HELLO"
-    /** Rear card -> KuroMix: "previous", "toggle_romanization", "toggle_translation". */
+    /** Rear card -> KuroMix: "previous", "set_romanization" / "set_translation" (extra "value"). */
     const val ACTION_COMMAND = "com.kuromify.kuromix.action.CARD_COMMAND"
 
     /** True once the hook inside the rear-screen app has said hello. */
@@ -65,6 +65,10 @@ object CardBridge {
                 when (cmd) {
                     "previous" -> NowPlaying.commandHandler?.invoke(cmd)
                     // settings live in KuroMix; the new state comes back to the card
+                    // the card sends the value it now shows, so two quick taps can't cross over
+                    "set_romanization" -> Settings.showRomanization.value = i.getBooleanExtra("value", false)
+                    "set_translation" -> Settings.showTranslation.value = i.getBooleanExtra("value", true)
+                    // older card hooks (until the rear app restarts) still send toggles
                     "toggle_romanization" -> Settings.showRomanization.value = !Settings.showRomanization.value
                     "toggle_translation" -> Settings.showTranslation.value = !Settings.showTranslation.value
                 }
