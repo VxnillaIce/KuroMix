@@ -11,7 +11,7 @@ import com.kuromify.kuromix.lyrics.LyricsController
 /**
  * Automation links (Tasker, MacroDroid, adb):
  *  kuromix://lyrics/show   kuromix://lyrics/hide   kuromix://lyrics/reload   kuromix://close
- *  kuromix://code?text=...&format=QR_CODE   (format: any ZXing name, default QR_CODE)
+ *  kuromix://code?text=...&format=QR_CODE&app=<package>   (format: any ZXing name, default QR_CODE)
  */
 class LinkActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,7 +26,12 @@ class LinkActivity : Activity() {
                 "code" -> uri.getQueryParameter("text")?.let { text ->
                     val format = runCatching { BarcodeFormat.valueOf(uri.getQueryParameter("format") ?: "QR_CODE") }
                         .getOrDefault(BarcodeFormat.QR_CODE)
-                    CodeState.onDetected(DetectedCode(text, format, null, null, false, "", "Link", manual = true))
+                    // optional &app=<package>: show it as coming from that app (icon, name, colours)
+                    val app = uri.getQueryParameter("app").orEmpty()
+                    val label = app.takeIf { it.isNotEmpty() }?.let { p ->
+                        runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
+                    } ?: "Link"
+                    CodeState.onDetected(DetectedCode(text, format, null, null, false, app, label, manual = true))
                 }
             }
         }

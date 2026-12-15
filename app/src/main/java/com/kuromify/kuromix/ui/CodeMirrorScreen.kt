@@ -189,7 +189,7 @@ fun CodeMirrorScreen(onBack: () -> Unit) {
                     }
                     BasicComponent(
                         summary = "You can also share a screenshot or photo of a code to KuroMix, " +
-                            "or tap the code on the rear screen to hide it."
+                            "or press and hold the code on the rear screen to hide it."
                     )
                     Spacer(Modifier.height(16.dp))
                 }

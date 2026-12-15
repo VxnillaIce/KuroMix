@@ -4,8 +4,11 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,6 +49,11 @@ class RearActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         setContent { RearScreen() }
+        // Close as soon as there is nothing to show, even while hidden behind the rear launcher
+        // (Compose effects don't run then, so this can't live in RearScreen).
+        lifecycleScope.launch {
+            RearController.mode.collect { if (it == RearMode.NONE) finish() }
+        }
     }
 
     override fun onStart() {
@@ -67,6 +75,7 @@ class RearActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun RearScreen() {
         val mode by RearController.mode.collectAsState()
@@ -77,7 +86,7 @@ class RearActivity : ComponentActivity() {
         val style = runCatching { LyricStyle.valueOf(styleName) }.getOrDefault(LyricStyle.KARAOKE)
 
         LaunchedEffect(mode, keepAwake, maxBright) {
-            if (mode == RearMode.NONE) finish() else applyWindow(mode, keepAwake, maxBright)
+            if (mode != RearMode.NONE) applyWindow(mode, keepAwake, maxBright)
         }
 
         val noRipple = remember { MutableInteractionSource() }
@@ -86,18 +95,24 @@ class RearActivity : ComponentActivity() {
         val rotation = display?.rotation ?: Surface.ROTATION_0
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
             val inset = maxWidth * CAMERA_FRACTION
-            val pad = if (rotation == Surface.ROTATION_180) Modifier.padding(end = inset) else Modifier.padding(start = inset)
-            Box(Modifier.fillMaxSize().then(pad)) {
+            val flipped = rotation == Surface.ROTATION_180
+            val pad = if (flipped) Modifier.padding(end = inset) else Modifier.padding(start = inset)
             when (mode) {
+                // a code uses the whole screen: white behind the camera too, the code beside it
                 RearMode.CODE -> code?.let { c ->
                     RearCodeView(
-                        c,
-                        Modifier.fillMaxSize().clickable(noRipple, null) { CodeState.dismissCurrent() },
+                        c, inset, flipped,
+                        // A tap does nothing (the scanner or a finger may touch it while scanning);
+                        // a long press closes it. It also closes by itself once it leaves the main screen.
+                        Modifier.fillMaxSize().combinedClickable(
+                            interactionSource = noRipple, indication = null,
+                            onLongClick = { CodeState.dismissCurrent() },
+                            onClick = {},
+                        ),
                     )
                 }
-                RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize())
+                RearMode.LYRICS -> LiveLyricsStage(style, Modifier.fillMaxSize().then(pad))
                 RearMode.NONE -> Unit
-            }
             }
         }
     }
